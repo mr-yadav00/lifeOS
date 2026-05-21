@@ -1,22 +1,164 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import type { User } from "@supabase/supabase-js";
 import { supabase } from "./lib/supabase";
 
+// ─────────────────────────────────────────────────────────────────────────────
+// CATEGORY SYSTEM
+// ─────────────────────────────────────────────────────────────────────────────
+
 type Category =
-  | "Finance"
-  | "Reminder"
-  | "Idea"
+  | "Money"
+  | "Tasks"
+  | "People"
+  | "Memories"
+  | "Reminders"
+  | "Ideas"
   | "Health"
-  | "Work"
-  | "Personal";
+  | "Life";
+
+const ALL_CATEGORIES: Category[] = [
+  "Money", "Tasks", "People", "Memories", "Reminders", "Ideas", "Health", "Life",
+];
+
+function detectCategory(text: string): Category {
+  const t = text.toLowerCase();
+
+  if (
+    t.includes("₹") || t.includes("rs") || t.includes("rupee") ||
+    t.includes("petrol") || t.includes("bill") || t.includes("payment") ||
+    t.includes("paid") || t.includes("upi") || t.includes("money") ||
+    t.includes("lent") || t.includes("borrowed") || t.includes("dena") ||
+    t.includes("lena") || t.includes("aaye") || t.includes("diye") ||
+    t.includes("pending") || t.includes("due") || t.includes("cash") ||
+    t.includes("invest") || t.includes("expense") || t.includes("salary") ||
+    t.includes("emi") || t.includes("loan") || t.includes("fee")
+  ) return "Money";
+
+  if (
+    t.includes("tomorrow") || t.includes("kal") || t.includes("remind") ||
+    t.includes("reminder") || t.includes("deadline") || t.includes("by ") ||
+    t.includes("before ") || t.includes("don't forget") || t.includes("mat bhulna") ||
+    t.includes("schedule") || t.includes("appointment") || t.includes("book")
+  ) return "Reminders";
+
+  if (
+    t.includes("call") || t.includes("meeting") || t.includes("submit") ||
+    t.includes("send") || t.includes("follow up") || t.includes("check") ||
+    t.includes("reply") || t.includes("fix") || t.includes("update") ||
+    t.includes("review") || t.includes("finish") || t.includes("complete") ||
+    t.includes("karna") || t.includes("karo") || t.includes("bhejo")
+  ) return "Tasks";
+
+  if (
+    t.includes("met") || t.includes("meet") || t.includes("amit") ||
+    t.includes("rahul") || t.includes("bhai") || t.includes("dost") ||
+    t.includes("friend") || t.includes("uncle") || t.includes("aunty") ||
+    t.includes("sir") || t.includes("madam") || t.includes("client") ||
+    t.includes("told me") || t.includes("said") || t.includes("asked me") ||
+    t.includes("milna") || t.includes("se baat") || t.includes("ne kaha")
+  ) return "People";
+
+  if (
+    t.includes("idea") || t.includes("what if") || t.includes("maybe") ||
+    t.includes("should build") || t.includes("feature") || t.includes("plan") ||
+    t.includes("could") || t.includes("explore") || t.includes("concept") ||
+    t.includes("soch") || t.includes("try") || t.includes("experiment")
+  ) return "Ideas";
+
+  if (
+    t.includes("gym") || t.includes("doctor") || t.includes("walk") ||
+    t.includes("run") || t.includes("health") || t.includes("medicine") ||
+    t.includes("diet") || t.includes("sleep") || t.includes("slept") ||
+    t.includes("sick") || t.includes("pain") || t.includes("tablet") ||
+    t.includes("hospital") || t.includes("yoga") || t.includes("weight") ||
+    t.includes("calories") || t.includes("steps")
+  ) return "Health";
+
+  if (
+    t.includes("remember") || t.includes("today was") || t.includes("happened") ||
+    t.includes("visited") || t.includes("went to") || t.includes("gaya") ||
+    t.includes("trip") || t.includes("enjoyed") || t.includes("memory") ||
+    t.includes("felt") || t.includes("saw") || t.includes("watched") ||
+    t.includes("realized") || t.includes("learnt") || t.includes("found out")
+  ) return "Memories";
+
+  return "Life";
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// STYLES
+// ─────────────────────────────────────────────────────────────────────────────
+
+const CAT_BADGE: Record<Category, string> = {
+  Money: "bg-emerald-500/15 text-emerald-300 border-emerald-500/25",
+  Tasks: "bg-sky-500/15     text-sky-300     border-sky-500/25",
+  People: "bg-violet-500/15  text-violet-300  border-violet-500/25",
+  Memories: "bg-pink-500/15    text-pink-300    border-pink-500/25",
+  Reminders: "bg-amber-500/15   text-amber-300   border-amber-500/25",
+  Ideas: "bg-orange-500/15  text-orange-300  border-orange-500/25",
+  Health: "bg-rose-500/15    text-rose-300    border-rose-500/25",
+  Life: "bg-zinc-600/20    text-zinc-300    border-zinc-500/25",
+};
+
+const CAT_DOT: Record<Category, string> = {
+  Money: "bg-emerald-400",
+  Tasks: "bg-sky-400",
+  People: "bg-violet-400",
+  Memories: "bg-pink-400",
+  Reminders: "bg-amber-400",
+  Ideas: "bg-orange-400",
+  Health: "bg-rose-400",
+  Life: "bg-zinc-500",
+};
+
+const CAT_CHIP_ACTIVE: Record<Category | "All", string> = {
+  All: "bg-white text-black border-white",
+  Money: "bg-emerald-500/20 text-emerald-300 border-emerald-500/30",
+  Tasks: "bg-sky-500/20     text-sky-300     border-sky-500/30",
+  People: "bg-violet-500/20  text-violet-300  border-violet-500/30",
+  Memories: "bg-pink-500/20    text-pink-300    border-pink-500/30",
+  Reminders: "bg-amber-500/20   text-amber-300   border-amber-500/30",
+  Ideas: "bg-orange-500/20  text-orange-300  border-orange-500/30",
+  Health: "bg-rose-500/20    text-rose-300    border-rose-500/30",
+  Life: "bg-zinc-700/40    text-zinc-200    border-zinc-500/30",
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// ROTATING PLACEHOLDERS
+// ─────────────────────────────────────────────────────────────────────────────
+
+const PLACEHOLDERS = [
+  "Petrol 1200 paid…",
+  "Call Rahul tomorrow…",
+  "Lent ₹500 to Amit…",
+  "Gym nahi gaya today…",
+  "Internet bill pending…",
+  "Great idea for the app…",
+  "Met Priya at the café…",
+  "Felt really productive today…",
+];
+
+function usePlaceholder() {
+  const [idx, setIdx] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => setIdx((i) => (i + 1) % PLACEHOLDERS.length), 3000);
+    return () => clearInterval(t);
+  }, []);
+  return PLACEHOLDERS[idx];
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// TYPES
+// ─────────────────────────────────────────────────────────────────────────────
 
 interface LogEntry {
   id: string;
   text: string;
   category: Category;
   time: string;
+  reminderAt?: string | null;
 }
 
 interface DbRow {
@@ -24,171 +166,291 @@ interface DbRow {
   created_at: string;
   text: string;
   category: string;
-}
-
-function detectCategory(text: string): Category {
-  const lower = text.toLowerCase();
-
-  if (
-    lower.includes("aaye") ||
-    lower.includes("diye") ||
-    lower.includes("bill") ||
-    lower.includes("payment") ||
-    lower.includes("money") ||
-    lower.includes("upi")
-  ) {
-    return "Finance";
-  }
-
-  if (
-    lower.includes("call") ||
-    lower.includes("tomorrow") ||
-    lower.includes("kal") ||
-    lower.includes("meeting") ||
-    lower.includes("remind")
-  ) {
-    return "Reminder";
-  }
-
-  if (
-    lower.includes("idea") ||
-    lower.includes("feature") ||
-    lower.includes("build") ||
-    lower.includes("plan")
-  ) {
-    return "Idea";
-  }
-
-  if (
-    lower.includes("gym") ||
-    lower.includes("doctor") ||
-    lower.includes("walk") ||
-    lower.includes("health")
-  ) {
-    return "Health";
-  }
-
-  if (
-    lower.includes("client") ||
-    lower.includes("office") ||
-    lower.includes("project") ||
-    lower.includes("site") ||
-    lower.includes("work")
-  ) {
-    return "Work";
-  }
-
-  return "Personal";
-}
-
-function categoryStyles(category: Category) {
-  switch (category) {
-    case "Finance":
-      return "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20";
-    case "Reminder":
-      return "bg-sky-500/10 text-sky-400 border border-sky-500/20";
-    case "Idea":
-      return "bg-amber-500/10 text-amber-400 border border-amber-500/20";
-    case "Health":
-      return "bg-rose-500/10 text-rose-400 border border-rose-500/20";
-    case "Work":
-      return "bg-violet-500/10 text-violet-400 border border-violet-500/20";
-    default:
-      return "bg-zinc-500/10 text-zinc-400 border border-zinc-500/20";
-  }
+  reminder_at?: string | null;
+  reminder_sent?: boolean;
 }
 
 function rowToEntry(row: DbRow): LogEntry {
   return {
     id: row.id,
     text: row.text,
-    category: (row.category as Category) ?? "Personal",
+    category: (row.category as Category) ?? "Life",
     time: new Date(row.created_at).toLocaleTimeString([], {
       hour: "2-digit",
       minute: "2-digit",
     }),
+    reminderAt: row.reminder_at ?? null,
   };
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// TOAST
+// ─────────────────────────────────────────────────────────────────────────────
+
+function Toast({ visible }: { visible: boolean }) {
+  return (
+    <div
+      className={`
+        fixed bottom-8 left-1/2 z-50 -translate-x-1/2
+        flex items-center gap-2 rounded-full
+        bg-[#1f1f1f] border border-white/10
+        px-4 py-2.5 shadow-lg
+        transition-all duration-300
+        ${visible ? "opacity-100 translate-y-0" : "opacity-0 translate-y-2 pointer-events-none"}
+      `}
+    >
+      <span className="flex h-4 w-4 items-center justify-center rounded-full bg-emerald-500/20">
+        <svg className="w-2.5 h-2.5 text-emerald-400" fill="none" viewBox="0 0 10 10">
+          <path d="M2 5l2.5 2.5L8 3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </span>
+      <span className="text-[13px] text-zinc-200 font-medium">Saved to memory</span>
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// CATEGORY CHIPS
+// ─────────────────────────────────────────────────────────────────────────────
+
+function CategoryChips({
+  active,
+  onChange,
+  counts,
+}: {
+  active: Category | "All";
+  onChange: (c: Category | "All") => void;
+  counts: Record<Category | "All", number>;
+}) {
+  const chips: Array<Category | "All"> = ["All", ...ALL_CATEGORIES];
+  return (
+    <div className="flex gap-2 overflow-x-auto pb-0.5 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
+      {chips.map((chip) => {
+        const isActive = active === chip;
+        const count = counts[chip];
+        if (count === 0 && chip !== "All") return null;
+        return (
+          <button
+            key={chip}
+            onClick={() => onChange(chip)}
+            className={`
+              shrink-0 rounded-full border px-3.5 py-1.5
+              text-[12px] font-medium tracking-wide
+              transition-all duration-150 active:scale-95
+              ${isActive
+                ? CAT_CHIP_ACTIVE[chip]
+                : "border-white/8 bg-white/[0.04] text-zinc-500 hover:text-zinc-300 hover:border-white/15"
+              }
+            `}
+          >
+            {chip}
+            {count > 0 && (
+              <span className={`ml-1.5 text-[10px] ${isActive ? "opacity-60" : "opacity-40"}`}>
+                {count}
+              </span>
+            )}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// AUTH SCREEN
+// ─────────────────────────────────────────────────────────────────────────────
+
+function AuthScreen({
+  authMode,
+  setAuthMode,
+  email,
+  setEmail,
+  password,
+  setPassword,
+  authLoading,
+  authError,
+  onSubmit,
+}: {
+  authMode: "login" | "signup";
+  setAuthMode: (m: "login" | "signup") => void;
+  email: string;
+  setEmail: (v: string) => void;
+  password: string;
+  setPassword: (v: string) => void;
+  authLoading: boolean;
+  authError: string;
+  onSubmit: () => void;
+}) {
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-[#111111] px-5">
+      <div className="w-full max-w-sm">
+
+        {/* Logo */}
+        <div className="mb-8 flex flex-col items-center text-center">
+          <div className="mb-4 flex items-center gap-2.5">
+            <div className="h-[14px] w-[14px] rounded-full border-[1.5px] border-white/35 flex items-center justify-center">
+              <div className="h-[5px] w-[5px] rounded-full bg-white/75" />
+            </div>
+            <span className="text-[18px] tracking-[0.12em] font-semibold text-white">
+              Life<span className="text-zinc-500 font-light">OS</span>
+            </span>
+          </div>
+          <p className="text-[14px] text-zinc-500">
+            {authMode === "signup" ? "Create your second brain." : "Welcome back."}
+          </p>
+        </div>
+
+        {/* Card */}
+        <div className="rounded-2xl border border-white/[0.08] bg-[#1a1a1a] p-6 space-y-3">
+
+          {/* Error */}
+          {authError && (
+            <div className="rounded-xl border border-rose-500/20 bg-rose-500/[0.06] px-4 py-2.5">
+              <p className="text-[12px] text-rose-400">{authError}</p>
+            </div>
+          )}
+
+          <input
+            type="email"
+            placeholder="Email address"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && onSubmit()}
+            className="w-full rounded-xl border border-white/[0.1] bg-white/[0.04] px-4 py-3.5 text-[14px] text-zinc-100 outline-none placeholder:text-zinc-600 transition-all focus:border-white/20 focus:bg-white/[0.06]"
+          />
+
+          <input
+            type="password"
+            placeholder="Password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && onSubmit()}
+            className="w-full rounded-xl border border-white/[0.1] bg-white/[0.04] px-4 py-3.5 text-[14px] text-zinc-100 outline-none placeholder:text-zinc-600 transition-all focus:border-white/20 focus:bg-white/[0.06]"
+          />
+
+          <button
+            onClick={onSubmit}
+            disabled={authLoading || !email || !password}
+            className="w-full h-12 rounded-xl bg-white text-[14px] font-semibold text-black transition-all hover:bg-zinc-100 active:scale-[0.98] disabled:opacity-30 disabled:cursor-not-allowed"
+          >
+            {authLoading ? "…" : authMode === "signup" ? "Create Account" : "Log In"}
+          </button>
+        </div>
+
+        {/* Toggle */}
+        <button
+          onClick={() => setAuthMode(authMode === "signup" ? "login" : "signup")}
+          className="mt-4 w-full text-center text-[13px] text-zinc-600 hover:text-zinc-400 transition-colors"
+        >
+          {authMode === "signup" ? "Already have an account? Log in" : "Don't have an account? Sign up"}
+        </button>
+
+      </div>
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// PAGE
+// ─────────────────────────────────────────────────────────────────────────────
+
 export default function Home() {
-  const [input, setInput] = useState("");
-  const [search, setSearch] = useState("");
-  const [logs, setLogs] = useState<LogEntry[]>([]);
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [editText, setEditText] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
+  // ── Auth state ────────────────────────────────────────────────────────────
   const [user, setUser] = useState<User | null>(null);
   const [authMode, setAuthMode] = useState<"login" | "signup">("signup");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [authLoading, setAuthLoading] = useState(false);
-  // ── ADDED: tracks which IDs are mid-delete to prevent double-clicks ──────
-  const [deletingIds, setDeletingIds] = useState<Set<string>>(new Set());
+  const [authError, setAuthError] = useState("");
 
+  // ── App state ─────────────────────────────────────────────────────────────
+  const [input, setInput] = useState("");
+  const [showReminder, setShowReminder] = useState(false);
+  const [reminderDate, setReminderDate] = useState("");
+  const [reminderTime, setReminderTime] = useState("");
+  const [search, setSearch] = useState("");
+  const [activeCategory, setActiveCategory] = useState<Category | "All">("All");
+  const [logs, setLogs] = useState<LogEntry[]>([]);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editText, setEditText] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [deletingIds, setDeletingIds] = useState<Set<string>>(new Set());
+  const [toastVisible, setToastVisible] = useState(false);
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const placeholder = usePlaceholder();
+
+  // ── Auth listener + initial session check ─────────────────────────────────
   useEffect(() => {
+    // Get current session on mount
     supabase.auth.getUser().then(({ data }) => {
-      setUser(data.user);
+      setUser(data.user ?? null);
     });
 
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
+    // Listen for auth changes
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
       setUser(session?.user ?? null);
     });
+
+    return () => subscription.unsubscribe();
+  }, []);
+
+  // ── Fetch logs whenever user changes ─────────────────────────────────────
+  useEffect(() => {
+    if (!user) {
+      setLogs([]);
+      setLoading(false);
+      return;
+    }
     async function fetchLogs() {
-      if (!user) return;
+      setLoading(true);
       const { data, error } = await supabase
         .from("logs")
-        .select("id, created_at, text, category")
-        .eq("user_id", user?.id)
+        .select("*")
+        .eq("user_id", user!.id)
         .order("created_at", { ascending: false });
 
-      if (error) {
-        console.error("Error fetching logs:", error.message);
-      } else if (data) {
-        setLogs((data as DbRow[]).map(rowToEntry));
-      }
+      if (error) console.error("Fetch error:", error.message);
+      else if (data) setLogs((data as DbRow[]).map(rowToEntry));
       setLoading(false);
     }
     fetchLogs();
-    return () => {
-      subscription.unsubscribe();
-    };
   }, [user]);
+
+  // ── Auth handler ──────────────────────────────────────────────────────────
   const handleAuth = async () => {
     if (!email || !password || authLoading) return;
-
     setAuthLoading(true);
+    setAuthError("");
 
-    if (authMode === "signup") {
-      const { error } = await supabase.auth.signUp({
-        email,
-        password,
-      });
+    const fn = authMode === "signup"
+      ? supabase.auth.signUp({ email, password })
+      : supabase.auth.signInWithPassword({ email, password });
 
-      if (error) {
-        console.error("Signup error:", error.message);
-      }
-    } else {
-      const { error } = await supabase.auth.signInWithPassword({
-        email,
-        password,
-      });
+    const { error } = await fn;
 
-      if (error) {
-        console.error("Login error:", error.message);
-      }
+    if (error) {
+      setAuthError(error.message);
+    } else if (authMode === "signup") {
+      setAuthError(""); // Supabase may require email confirmation — handle gracefully
     }
 
     setAuthLoading(false);
   };
-  const addLog = async () => {
-    if (!input.trim() || saving) return;
 
+  // ── Toast helper ──────────────────────────────────────────────────────────
+  const showToast = () => {
+    setToastVisible(true);
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToastVisible(false), 2200);
+  };
+
+  // ── Add log ───────────────────────────────────────────────────────────────
+  const addLog = async () => {
+    if (!input.trim() || saving || !user) return;
     const text = input.trim();
     const category = detectCategory(text);
-
     setInput("");
     setSaving(true);
 
@@ -197,257 +459,275 @@ export default function Home() {
       .insert({
         text,
         category,
-        user_id: user?.id,
+        user_id: user.id,
+
+        reminder_at:
+          showReminder && reminderDate && reminderTime
+            ? `${reminderDate}T${reminderTime}:00`
+            : null,
+
+        reminder_sent: false,
       })
-      .select("id, created_at, text, category")
+      .select("*")
       .single();
 
     setSaving(false);
-
+    console.log({
+      showReminder,
+      reminderDate,
+      reminderTime,
+    });
     if (error || !data) {
-      console.error("Error saving log:", error?.message);
+      console.error("Insert error:", error?.message);
       setInput(text);
       return;
     }
 
     setLogs((prev) => [rowToEntry(data as DbRow), ...prev]);
+    showToast();
+    setShowReminder(false);
+    setReminderDate("");
+    setReminderTime("");
+    setActiveCategory("All");
   };
 
-  const filteredLogs = logs.filter((log) =>
-    log.text.toLowerCase().includes(search.toLowerCase())
-  );
-
-  const startEdit = (log: LogEntry) => {
-    setEditingId(log.id);
-    setEditText(log.text);
-  };
+  // ── Edit ──────────────────────────────────────────────────────────────────
+  const startEdit = (log: LogEntry) => { setEditingId(log.id); setEditText(log.text); };
 
   const saveEdit = async (id: string) => {
     const newCategory = detectCategory(editText);
-
-    setLogs(
-      logs.map((log) =>
-        log.id === id
-          ? { ...log, text: editText, category: newCategory }
-          : log
-      )
-    );
+    setLogs(logs.map((l) => l.id === id ? { ...l, text: editText, category: newCategory } : l));
     setEditingId(null);
-
-    const { error } = await supabase
-      .from("logs")
-      .update({ text: editText, category: newCategory })
-      .eq("id", id);
-
-    if (error) {
-      console.error("Error updating log:", error.message);
-    }
+    const { error } = await supabase.from("logs").update({ text: editText, category: newCategory }).eq("id", id);
+    if (error) console.error("Update error:", error.message);
   };
 
-  // ── ADDED: delete handler ─────────────────────────────────────────────────
+  // ── Delete ────────────────────────────────────────────────────────────────
   const deleteLog = async (id: string) => {
-    // Guard: ignore if already being deleted
     if (deletingIds.has(id)) return;
-
-    // Mark as deleting + optimistically remove from UI
     setDeletingIds((prev) => new Set(prev).add(id));
-    setLogs((prev) => prev.filter((log) => log.id !== id));
-
+    setLogs((prev) => prev.filter((l) => l.id !== id));
     const { error } = await supabase.from("logs").delete().eq("id", id);
-
     if (error) {
-      console.error("Error deleting log:", error.message);
-      // Fetch fresh list so UI stays in sync if delete failed
+      console.error("Delete error:", error.message);
       const { data } = await supabase
-        .from("logs")
-        .select("id, created_at, text, category")
+        .from("logs").select("id, created_at, text, category")
+        .eq("user_id", user!.id)
         .order("created_at", { ascending: false });
       if (data) setLogs((data as DbRow[]).map(rowToEntry));
     }
-
-    // Always clean up deleting state
-    setDeletingIds((prev) => {
-      const next = new Set(prev);
-      next.delete(id);
-      return next;
-    });
+    setDeletingIds((prev) => { const n = new Set(prev); n.delete(id); return n; });
   };
+
+  // ── Filter ────────────────────────────────────────────────────────────────
+  const bySearch = logs.filter((l) => l.text.toLowerCase().includes(search.toLowerCase()));
+  const filtered = activeCategory === "All"
+    ? bySearch
+    : bySearch.filter((l) => l.category === activeCategory);
+
+  const counts = ALL_CATEGORIES.reduce<Record<Category | "All", number>>(
+    (acc, cat) => { acc[cat] = bySearch.filter((l) => l.category === cat).length; return acc; },
+    { All: bySearch.length } as Record<Category | "All", number>
+  );
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // RENDER — auth gate
+  // ─────────────────────────────────────────────────────────────────────────
+
+  if (!user) {
+    return (
+      <AuthScreen
+        authMode={authMode}
+        setAuthMode={setAuthMode}
+        email={email}
+        setEmail={setEmail}
+        password={password}
+        setPassword={setPassword}
+        authLoading={authLoading}
+        authError={authError}
+        onSubmit={handleAuth}
+      />
+    );
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // RENDER — main app
   // ─────────────────────────────────────────────────────────────────────────
 
   return (
-    <main className="min-h-screen bg-[#0c0c0c] text-white">
-      {!user && (
-        <div className="flex min-h-screen items-center justify-center px-6">
-          <div className="w-full max-w-sm rounded-2xl border border-white/5 bg-white/[0.03] p-6">
-            <h1 className="text-xl font-semibold text-white">
-              LifeOS
-            </h1>
+    <main className="min-h-screen bg-[#111111] text-white">
+      <Toast visible={toastVisible} />
 
-            <p className="mt-2 text-sm text-zinc-500">
-              Your second brain.
-            </p>
+      <div className="mx-auto max-w-2xl px-4 sm:px-6">
 
-            <div className="mt-6 space-y-3">
-              <input
-                type="email"
-                placeholder="Email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="w-full rounded-xl border border-white/5 bg-black/20 px-4 py-3 text-sm outline-none placeholder:text-zinc-600"
-              />
+        {/* ── Navbar ─────────────────────────────────────────────────────── */}
+        <header className="sticky top-0 z-40 bg-[#111111]/95 backdrop-blur-md border-b border-white/[0.07] py-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2.5">
+              <div className="h-[14px] w-[14px] rounded-full border-[1.5px] border-white/35 flex items-center justify-center">
+                <div className="h-[5px] w-[5px] rounded-full bg-white/75" />
+              </div>
+              <h1 className="text-[15px] tracking-[0.15em] font-semibold text-white">
+                Life<span className="text-zinc-400 font-light">OS</span>
+              </h1>
+            </div>
 
-              <input
-                type="password"
-                placeholder="Password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="w-full rounded-xl border border-white/5 bg-black/20 px-4 py-3 text-sm outline-none placeholder:text-zinc-600"
-              />
-
+            <div className="flex items-center gap-4">
+              {saving && (
+                <span className="text-[11px] uppercase tracking-widest text-zinc-600 animate-pulse">saving…</span>
+              )}
+              <p className="hidden sm:block text-[11px] text-zinc-600 tracking-wide italic">
+                Remember less.
+              </p>
               <button
-                onClick={handleAuth}
-                disabled={authLoading}
-                className="w-full rounded-xl bg-white py-3 text-sm font-medium text-black transition hover:bg-zinc-200 disabled:opacity-40"
+                onClick={() => supabase.auth.signOut()}
+                className="text-[11px] text-zinc-600 hover:text-zinc-300 transition-colors tracking-wide"
               >
-                {authLoading
-                  ? "..."
-                  : authMode === "signup"
-                    ? "Create Account"
-                    : "Login"}
-              </button>
-
-              <button
-                onClick={() =>
-                  setAuthMode(
-                    authMode === "signup" ? "login" : "signup"
-                  )
-                }
-                className="w-full text-sm text-zinc-500"
-              >
-                {authMode === "signup"
-                  ? "Already have an account?"
-                  : "Create new account"}
+                Sign out
               </button>
             </div>
           </div>
-        </div>
-      )}
-      {user && (
-        <div className="mx-auto max-w-3xl px-4 sm:px-6 lg:px-8">
-          <header className="sticky top-0 z-50 border-b border-white/5 bg-[#0c0c0c]/90 backdrop-blur py-4">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <div className="h-3 w-3 rounded-full border border-white/30 flex items-center justify-center">
-                  <div className="h-1 w-1 rounded-full bg-white/70" />
-                </div>
-                <h1 className="text-sm tracking-[0.2em] font-medium text-zinc-200">
-                  Life
-                  <span className="text-zinc-500 font-light">OS</span>
-                </h1>
-              </div>
+        </header>
 
-              <div className="flex items-center gap-3">
-                {saving && (
-                  <span className="text-[10px] uppercase tracking-widest text-zinc-600 animate-pulse">
-                    saving…
-                  </span>
+        <section className="pt-6 sm:pt-8">
+
+          {/* ── Subtitle ─────────────────────────────────────────────────── */}
+          <p className="mb-5 text-[13px] text-zinc-500 tracking-wide">
+            What do you want to remember?
+          </p>
+
+          {/* ── Search ───────────────────────────────────────────────────── */}
+          <div className="group mb-3 flex items-center gap-3 rounded-xl border border-white/[0.12] bg-white/[0.05] px-4 py-3.5 transition-all duration-200 focus-within:border-white/25 focus-within:bg-white/[0.07]">
+            <svg className="w-4 h-4 text-zinc-500 group-focus-within:text-zinc-300 transition-colors shrink-0" fill="none" viewBox="0 0 16 16">
+              <circle cx="6.5" cy="6.5" r="5" stroke="currentColor" strokeWidth="1.5" />
+              <path d="M11 11L14 14" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+            </svg>
+            <input
+              type="text"
+              placeholder="Search your memories…"
+              value={search}
+              onChange={(e) => { setSearch(e.target.value); setActiveCategory("All"); }}
+              className="w-full bg-transparent text-[14px] text-zinc-100 outline-none placeholder:text-zinc-600 leading-none"
+            />
+            {search && (
+              <button onClick={() => setSearch("")} className="text-zinc-600 hover:text-zinc-300 transition-colors text-xl leading-none shrink-0">×</button>
+            )}
+          </div>
+
+          {/* ── Category chips ────────────────────────────────────────────── */}
+          {!loading && logs.length > 0 && (
+            <div className="mb-4">
+              <CategoryChips active={activeCategory} onChange={setActiveCategory} counts={counts} />
+            </div>
+          )}
+
+          {/* ── Log input ────────────────────────────────────────────────── */}
+          <div className="rounded-2xl border border-white/[0.1] bg-[#1a1a1a]">
+            <textarea
+              rows={2}
+              placeholder={placeholder}
+              value={input}
+
+              disabled={saving}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); addLog(); }
+              }}
+              className="w-full resize-none bg-transparent px-5 pt-5 pb-1 text-[16px] leading-relaxed text-white outline-none placeholder:text-zinc-600 disabled:opacity-40"
+            />
+            <div className="flex items-center justify-between px-5 pb-4 pt-3">
+              <div className="mb-3 flex flex-wrap gap-2">
+
+                <button
+                  type="button"
+                  onClick={() => setShowReminder(!showReminder)}
+                  className="rounded-full border border-white/10 px-3 py-1 text-xs text-zinc-400"
+                >
+                  🔔 Reminder
+                </button>
+
+                {showReminder && (
+                  <>
+                    <input
+                      type="date"
+                      value={reminderDate}
+                      onChange={(e) => setReminderDate(e.target.value)}
+                      className="rounded-lg border border-white/10 bg-[#1f1f1f] px-3 py-2 text-sm text-white"
+                    />
+
+                    <input
+                      type="time"
+                      value={reminderTime}
+                      onChange={(e) => setReminderTime(e.target.value)}
+                      className="rounded-lg border border-white/10 bg-[#1f1f1f] px-3 py-2 text-sm text-white"
+                    />
+                  </>
                 )}
-                <p className="hidden sm:block text-[10px] uppercase tracking-[0.25em] text-zinc-700">
-                  Blackbox
-                </p>
-                <button
-                  onClick={async () => {
-                    await supabase.auth.signOut();
-                  }}
-                  className="text-[10px] uppercase tracking-[0.2em] text-zinc-600 hover:text-zinc-300 transition-colors"
-                >
-                  Logout
-                </button>
+
+              </div>
+              <p className="text-[11px] tracking-wide text-zinc-600">
+                ↵ log &nbsp;·&nbsp; shift+↵ newline
+              </p>
+              <button
+                onClick={addLog}
+                disabled={!input.trim() || saving}
+                className="h-9 rounded-xl bg-white px-5 text-[13px] font-semibold text-black transition-all hover:bg-zinc-100 active:scale-95 disabled:opacity-30 disabled:cursor-not-allowed"
+              >
+                {saving ? "…" : "Log it"}
+              </button>
+            </div>
+          </div>
+
+          {/* ── Loading ──────────────────────────────────────────────────── */}
+          {loading && (
+            <div className="mt-16 flex justify-center">
+              <p className="text-[11px] uppercase tracking-widest text-zinc-600 animate-pulse">Loading…</p>
+            </div>
+          )}
+
+          {/* ── Empty state ──────────────────────────────────────────────── */}
+          {!loading && logs.length === 0 && (
+            <div className="mt-14 flex flex-col items-center text-center px-4">
+              <p className="text-[17px] font-medium text-zinc-200 leading-snug">Start logging your life.</p>
+              <p className="mt-2.5 max-w-[260px] text-[14px] text-zinc-500 leading-relaxed">
+                Type anything — LifeOS remembers and organizes it automatically.
+              </p>
+              <div className="mt-8 w-full max-w-xs space-y-2.5">
+                {[
+                  { text: "Petrol 1200", cat: "Money" as Category },
+                  { text: "Call Rahul tomorrow", cat: "Reminders" as Category },
+                  { text: "Lent ₹500 to Amit", cat: "People" as Category },
+                  { text: "App idea — offline mode", cat: "Ideas" as Category },
+                ].map(({ text, cat }) => (
+                  <div key={text} className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.07] bg-white/[0.03] px-4 py-3">
+                    <span className="text-[13px] text-zinc-400">{text}</span>
+                    <span className={`shrink-0 rounded-md px-2 py-0.5 text-[10px] font-medium border ${CAT_BADGE[cat]}`}>{cat}</span>
+                  </div>
+                ))}
               </div>
             </div>
-          </header>
+          )}
 
-          <section className="pt-7 sm:pt-10">
-            <div className="mb-4 rounded-xl border border-white/5 bg-white/[0.03] px-4 py-3">
-              <input
-                type="text"
-                placeholder="Search your logs..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                className="w-full bg-transparent text-sm text-zinc-300 outline-none placeholder:text-zinc-600"
-              />
-            </div>
+          {/* ── Timeline ─────────────────────────────────────────────────── */}
+          {!loading && logs.length > 0 && (
+            <div className="mt-5 pb-28">
+              <p className="mb-3 text-[11px] uppercase tracking-widest text-zinc-600">
+                {filtered.length === 0
+                  ? "No results"
+                  : `${filtered.length} ${filtered.length === 1 ? "memory" : "memories"}`}
+                {activeCategory !== "All" && ` · ${activeCategory}`}
+                {search && ` · "${search}"`}
+              </p>
 
-            <div className="rounded-2xl border border-white/5 bg-white/[0.03]">
-              <textarea
-                rows={2}
-                placeholder="Type anything..."
-                value={input}
-                disabled={saving}
-                onChange={(e) => setInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey) {
-                    e.preventDefault();
-                    addLog();
-                  }
-                }}
-                className="w-full resize-none bg-transparent px-5 pt-5 text-[15px] leading-relaxed text-zinc-100 outline-none placeholder:text-zinc-600 disabled:opacity-50"
-              />
+              {filtered.length === 0 && (
+                <p className="pt-8 text-center text-[14px] text-zinc-600">Nothing here yet.</p>
+              )}
 
-              <div className="flex items-center justify-between px-5 pb-5 pt-3">
-                <p className="text-[10px] tracking-wide text-zinc-700">
-                  ↵ log · shift + ↵ newline
-                </p>
-                <button
-                  onClick={addLog}
-                  disabled={!input.trim() || saving}
-                  className="rounded-lg bg-white px-4 py-1.5 text-xs font-medium text-black transition hover:bg-zinc-200 disabled:opacity-40 disabled:cursor-not-allowed"
-                >
-                  {saving ? "…" : "Log"}
-                </button>
-              </div>
-            </div>
-
-            {loading && (
-              <div className="mt-16 flex justify-center">
-                <p className="text-[10px] uppercase tracking-widest text-zinc-700 animate-pulse">
-                  Loading…
-                </p>
-              </div>
-            )}
-
-            {!loading && logs.length === 0 && (
-              <div className="mt-16 flex flex-col items-center text-center">
-                <h2 className="text-[15px] text-zinc-400">
-                  Start logging your life.
-                </h2>
-                <p className="mt-2 max-w-xs text-sm text-zinc-600 leading-relaxed">
-                  Type anything and LifeOS will organize it automatically.
-                </p>
-                <div className="mt-8 w-full max-w-sm space-y-2">
-                  {[
-                    "Rahul se 5000 aaye",
-                    "Call client tomorrow",
-                    "Gym nahi gaya",
-                    "Site idea for client",
-                  ].map((item) => (
-                    <div
-                      key={item}
-                      className="rounded-xl border border-white/5 bg-white/[0.02] px-4 py-3 text-left text-sm text-zinc-500"
-                    >
-                      {item}
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {!loading && logs.length > 0 && (
-              <div className="mt-10 space-y-3 pb-24">
-                {filteredLogs.map((log) => (
+              <div className="space-y-3">
+                {filtered.map((log) => (
                   <div
                     key={log.id}
-                    className="rounded-2xl border border-white/5 bg-white/[0.02] p-4"
+                    className="rounded-2xl border border-white/[0.08] bg-[#1a1a1a] p-4"
                   >
                     {editingId === log.id ? (
                       <div>
@@ -455,19 +735,21 @@ export default function Home() {
                           rows={2}
                           value={editText}
                           onChange={(e) => setEditText(e.target.value)}
-                          className="w-full resize-none bg-transparent text-sm text-zinc-200 outline-none"
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); saveEdit(log.id); }
+                            if (e.key === "Escape") setEditingId(null);
+                          }}
+                          autoFocus
+                          className="w-full resize-none bg-transparent text-[15px] leading-relaxed text-zinc-100 outline-none border-b border-white/10 pb-2"
                         />
-                        <div className="mt-3 flex items-center gap-2">
+                        <div className="mt-3 flex items-center gap-3">
                           <button
                             onClick={() => saveEdit(log.id)}
-                            className="rounded-lg bg-white px-3 py-1 text-xs text-black"
+                            className="h-8 rounded-lg bg-white px-4 text-[12px] font-semibold text-black transition hover:bg-zinc-100 active:scale-95"
                           >
                             Save
                           </button>
-                          <button
-                            onClick={() => setEditingId(null)}
-                            className="text-xs text-zinc-500"
-                          >
+                          <button onClick={() => setEditingId(null)} className="text-[12px] text-zinc-500 hover:text-zinc-300 transition-colors">
                             Cancel
                           </button>
                         </div>
@@ -475,54 +757,53 @@ export default function Home() {
                     ) : (
                       <>
                         <div className="flex items-start justify-between gap-3">
-                          <p className="text-sm leading-relaxed text-zinc-300">
-                            {log.text}
-                          </p>
-
-                          {/* ── ADDED: Edit + Delete action row ─────────── */}
-                          <div className="flex items-center gap-3 shrink-0">
+                          <div className="flex items-start gap-2.5 min-w-0">
+                            <span className={`mt-[6px] h-2 w-2 shrink-0 rounded-full ${CAT_DOT[log.category]}`} />
+                            <p className="text-[15px] leading-relaxed text-zinc-100 break-words">{log.text}</p>
+                          </div>
+                          <div className="flex items-center gap-3 shrink-0 pt-0.5">
+                            <button onClick={() => startEdit(log)} className="text-[12px] text-zinc-600 hover:text-zinc-300 transition-colors">Edit</button>
                             <button
-                              onClick={() => startEdit(log)}
-                              className="text-xs text-zinc-600 hover:text-zinc-300 transition-colors"
-                            >
-                              Edit
-                            </button>
-                            <button
-                              onClick={() => {
-                                if (window.confirm("Delete this log?")) {
-                                  deleteLog(log.id);
-                                }
-                              }}
+                              onClick={() => deleteLog(log.id)}
                               disabled={deletingIds.has(log.id)}
-                              className="text-xs text-zinc-700 hover:text-rose-400 transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
+                              className="text-[12px] text-zinc-700 hover:text-rose-400 transition-colors disabled:opacity-30"
                             >
                               {deletingIds.has(log.id) ? "…" : "Delete"}
                             </button>
                           </div>
-                          {/* ─────────────────────────────────────────────── */}
                         </div>
+                        <div className="mt-3 flex items-center gap-2 pl-[18px] flex-wrap">
 
-                        <div className="mt-3 flex items-center gap-2">
-                          <span
-                            className={`rounded-md px-2 py-1 text-[10px] ${categoryStyles(
-                              log.category
-                            )}`}
-                          >
+                          <span className={`rounded-md px-2.5 py-[3px] text-[11px] font-medium border ${CAT_BADGE[log.category]}`}>
                             {log.category}
                           </span>
-                          <span className="text-[10px] text-zinc-700">
+
+                          <span className="text-[11px] text-zinc-600">
                             {log.time}
                           </span>
+
+                          {log.reminderAt && (
+                            <span className="rounded-md border border-amber-500/20 bg-amber-500/10 px-2.5 py-[3px] text-[11px] text-amber-300">
+                              🔔 {new Date(log.reminderAt).toLocaleString([], {
+                                month: "short",
+                                day: "numeric",
+                                hour: "2-digit",
+                                minute: "2-digit",
+                              })}
+                            </span>
+                          )}
+
                         </div>
                       </>
                     )}
                   </div>
                 ))}
               </div>
-            )}
-          </section>
-        </div>
-      )}
+            </div>
+          )}
+
+        </section>
+      </div>
     </main>
   );
 }
