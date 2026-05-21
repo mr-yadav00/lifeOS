@@ -1,8 +1,11 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import type { User } from "@supabase/supabase-js";
 import { supabase } from "./lib/supabase";
+import { useReminderCheck } from "./hooks/useReminderCheck";
+import { NotificationBanner } from "./components/NotificationBanner";
+import { QuickActions } from "./components/QuickActions";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // CATEGORY SYSTEM
@@ -92,37 +95,37 @@ function detectCategory(text: string): Category {
 // ─────────────────────────────────────────────────────────────────────────────
 
 const CAT_BADGE: Record<Category, string> = {
-  Money: "bg-emerald-500/15 text-emerald-300 border-emerald-500/25",
-  Tasks: "bg-sky-500/15     text-sky-300     border-sky-500/25",
-  People: "bg-violet-500/15  text-violet-300  border-violet-500/25",
-  Memories: "bg-pink-500/15    text-pink-300    border-pink-500/25",
+  Money:     "bg-emerald-500/15 text-emerald-300 border-emerald-500/25",
+  Tasks:     "bg-sky-500/15     text-sky-300     border-sky-500/25",
+  People:    "bg-violet-500/15  text-violet-300  border-violet-500/25",
+  Memories:  "bg-pink-500/15    text-pink-300    border-pink-500/25",
   Reminders: "bg-amber-500/15   text-amber-300   border-amber-500/25",
-  Ideas: "bg-orange-500/15  text-orange-300  border-orange-500/25",
-  Health: "bg-rose-500/15    text-rose-300    border-rose-500/25",
-  Life: "bg-zinc-600/20    text-zinc-300    border-zinc-500/25",
+  Ideas:     "bg-orange-500/15  text-orange-300  border-orange-500/25",
+  Health:    "bg-rose-500/15    text-rose-300    border-rose-500/25",
+  Life:      "bg-zinc-600/20    text-zinc-300    border-zinc-500/25",
 };
 
 const CAT_DOT: Record<Category, string> = {
-  Money: "bg-emerald-400",
-  Tasks: "bg-sky-400",
-  People: "bg-violet-400",
-  Memories: "bg-pink-400",
+  Money:     "bg-emerald-400",
+  Tasks:     "bg-sky-400",
+  People:    "bg-violet-400",
+  Memories:  "bg-pink-400",
   Reminders: "bg-amber-400",
-  Ideas: "bg-orange-400",
-  Health: "bg-rose-400",
-  Life: "bg-zinc-500",
+  Ideas:     "bg-orange-400",
+  Health:    "bg-rose-400",
+  Life:      "bg-zinc-500",
 };
 
 const CAT_CHIP_ACTIVE: Record<Category | "All", string> = {
-  All: "bg-white text-black border-white",
-  Money: "bg-emerald-500/20 text-emerald-300 border-emerald-500/30",
-  Tasks: "bg-sky-500/20     text-sky-300     border-sky-500/30",
-  People: "bg-violet-500/20  text-violet-300  border-violet-500/30",
-  Memories: "bg-pink-500/20    text-pink-300    border-pink-500/30",
+  All:       "bg-white text-black border-white",
+  Money:     "bg-emerald-500/20 text-emerald-300 border-emerald-500/30",
+  Tasks:     "bg-sky-500/20     text-sky-300     border-sky-500/30",
+  People:    "bg-violet-500/20  text-violet-300  border-violet-500/30",
+  Memories:  "bg-pink-500/20    text-pink-300    border-pink-500/30",
   Reminders: "bg-amber-500/20   text-amber-300   border-amber-500/30",
-  Ideas: "bg-orange-500/20  text-orange-300  border-orange-500/30",
-  Health: "bg-rose-500/20    text-rose-300    border-rose-500/30",
-  Life: "bg-zinc-700/40    text-zinc-200    border-zinc-500/30",
+  Ideas:     "bg-orange-500/20  text-orange-300  border-orange-500/30",
+  Health:    "bg-rose-500/20    text-rose-300    border-rose-500/30",
+  Life:      "bg-zinc-700/40    text-zinc-200    border-zinc-500/30",
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -158,6 +161,7 @@ interface LogEntry {
   text: string;
   category: Category;
   time: string;
+  date: string; // YYYY-MM-DD local — used for date grouping
   reminderAt?: string | null;
 }
 
@@ -171,16 +175,68 @@ interface DbRow {
 }
 
 function rowToEntry(row: DbRow): LogEntry {
+  const d = new Date(row.created_at);
   return {
     id: row.id,
     text: row.text,
     category: (row.category as Category) ?? "Life",
-    time: new Date(row.created_at).toLocaleTimeString([], {
-      hour: "2-digit",
-      minute: "2-digit",
-    }),
+    time: d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+    date: d.toLocaleDateString("en-CA"), // YYYY-MM-DD
     reminderAt: row.reminder_at ?? null,
   };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// DATE GROUPING HELPERS
+// ─────────────────────────────────────────────────────────────────────────────
+
+function getDateLabel(dateStr: string): string {
+  const today = new Date();
+  const todayStr = today.toLocaleDateString("en-CA");
+
+  const yesterday = new Date(today);
+  yesterday.setDate(today.getDate() - 1);
+  const yesterdayStr = yesterday.toLocaleDateString("en-CA");
+
+  if (dateStr === todayStr) return "Today";
+  if (dateStr === yesterdayStr) return "Yesterday";
+
+  // Within the last 7 days → day of week name
+  const entryDate = new Date(dateStr + "T00:00:00");
+  const diffMs = today.setHours(0, 0, 0, 0) - entryDate.setHours(0, 0, 0, 0);
+  const diffDays = diffMs / 86_400_000;
+  if (diffDays < 7) {
+    return entryDate.toLocaleDateString("en-US", { weekday: "long" });
+  }
+
+  // Older — show full date
+  return new Date(dateStr + "T00:00:00").toLocaleDateString("en-US", {
+    month: "long",
+    day: "numeric",
+    year: "numeric",
+  });
+}
+
+interface DateGroup {
+  label: string;
+  entries: LogEntry[];
+}
+
+function groupByDate(logs: LogEntry[]): DateGroup[] {
+  const groups: DateGroup[] = [];
+  const labelMap = new Map<string, DateGroup>();
+
+  for (const log of logs) {
+    const label = getDateLabel(log.date);
+    if (!labelMap.has(label)) {
+      const g: DateGroup = { label, entries: [] };
+      labelMap.set(label, g);
+      groups.push(g);
+    }
+    labelMap.get(label)!.entries.push(log);
+  }
+
+  return groups;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -252,6 +308,23 @@ function CategoryChips({
           </button>
         );
       })}
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// AUTH LOADING SCREEN
+// ─────────────────────────────────────────────────────────────────────────────
+
+function AuthLoadingScreen() {
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-[#111111]">
+      <div className="flex flex-col items-center gap-4">
+        <div className="h-[14px] w-[14px] rounded-full border-[1.5px] border-white/35 flex items-center justify-center">
+          <div className="h-[5px] w-[5px] rounded-full bg-white/75 animate-pulse" />
+        </div>
+        <p className="text-[11px] uppercase tracking-widest text-zinc-600 animate-pulse">Loading…</p>
+      </div>
     </div>
   );
 }
@@ -356,41 +429,49 @@ function AuthScreen({
 
 export default function Home() {
   // ── Auth state ────────────────────────────────────────────────────────────
-  const [user, setUser] = useState<User | null>(null);
-  const [authMode, setAuthMode] = useState<"login" | "signup">("signup");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
+  const [user, setUser]           = useState<User | null>(null);
+  const [authReady, setAuthReady] = useState(false); // prevents flash-to-auth
+  const [authMode, setAuthMode]   = useState<"login" | "signup">("signup");
+  const [email, setEmail]         = useState("");
+  const [password, setPassword]   = useState("");
   const [authLoading, setAuthLoading] = useState(false);
-  const [authError, setAuthError] = useState("");
+  const [authError, setAuthError]     = useState("");
 
   // ── App state ─────────────────────────────────────────────────────────────
-  const [input, setInput] = useState("");
-  const [showReminder, setShowReminder] = useState(false);
-  const [reminderDate, setReminderDate] = useState("");
-  const [reminderTime, setReminderTime] = useState("");
-  const [search, setSearch] = useState("");
+  const [input, setInput]             = useState("");
+  const [forcedCategory, setForcedCategory] = useState<Category | null>(null);
+  const [showReminder, setShowReminder]     = useState(false);
+  const [reminderDate, setReminderDate]     = useState("");
+  const [reminderTime, setReminderTime]     = useState("");
+  const [search, setSearch]               = useState("");
   const [activeCategory, setActiveCategory] = useState<Category | "All">("All");
-  const [logs, setLogs] = useState<LogEntry[]>([]);
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [editText, setEditText] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [deletingIds, setDeletingIds] = useState<Set<string>>(new Set());
-  const [toastVisible, setToastVisible] = useState(false);
+  const [logs, setLogs]                   = useState<LogEntry[]>([]);
+  const [editingId, setEditingId]         = useState<string | null>(null);
+  const [editText, setEditText]           = useState("");
+  const [loading, setLoading]             = useState(false);
+  const [saving, setSaving]               = useState(false);
+  const [deletingIds, setDeletingIds]     = useState<Set<string>>(new Set());
+  const [toastVisible, setToastVisible]   = useState(false);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   const placeholder = usePlaceholder();
 
+  // ── Reminder check ────────────────────────────────────────────────────────
+  const { dueReminders, dismiss: dismissReminders } = useReminderCheck({
+    userId: user?.id ?? null,
+  });
+
   // ── Auth listener + initial session check ─────────────────────────────────
   useEffect(() => {
-    // Get current session on mount
     supabase.auth.getUser().then(({ data }) => {
       setUser(data.user ?? null);
+      setAuthReady(true); // session resolved — safe to render auth/app
     });
 
-    // Listen for auth changes
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
       setUser(session?.user ?? null);
+      setAuthReady(true);
     });
 
     return () => subscription.unsubscribe();
@@ -433,7 +514,7 @@ export default function Home() {
     if (error) {
       setAuthError(error.message);
     } else if (authMode === "signup") {
-      setAuthError(""); // Supabase may require email confirmation — handle gracefully
+      setAuthError("");
     }
 
     setAuthLoading(false);
@@ -446,12 +527,27 @@ export default function Home() {
     toastTimer.current = setTimeout(() => setToastVisible(false), 2200);
   };
 
+  // ── QuickActions handler ──────────────────────────────────────────────────
+  const handleQuickAction = useCallback((template: string, category: Category) => {
+    if (forcedCategory === category) {
+      // Tap again to deselect
+      setForcedCategory(null);
+      return;
+    }
+    setForcedCategory(category);
+    if (template) {
+      setInput((prev) => (prev.trim() ? prev : template));
+    }
+    textareaRef.current?.focus();
+  }, [forcedCategory]);
+
   // ── Add log ───────────────────────────────────────────────────────────────
   const addLog = async () => {
     if (!input.trim() || saving || !user) return;
     const text = input.trim();
-    const category = detectCategory(text);
+    const category = forcedCategory ?? detectCategory(text);
     setInput("");
+    setForcedCategory(null);
     setSaving(true);
 
     const { data, error } = await supabase
@@ -460,23 +556,18 @@ export default function Home() {
         text,
         category,
         user_id: user.id,
-
         reminder_at:
           showReminder && reminderDate && reminderTime
             ? `${reminderDate}T${reminderTime}:00`
             : null,
-
         reminder_sent: false,
+        category_override: forcedCategory !== null,
       })
       .select("*")
       .single();
 
     setSaving(false);
-    console.log({
-      showReminder,
-      reminderDate,
-      reminderTime,
-    });
+
     if (error || !data) {
       console.error("Insert error:", error?.message);
       setInput(text);
@@ -498,7 +589,10 @@ export default function Home() {
     const newCategory = detectCategory(editText);
     setLogs(logs.map((l) => l.id === id ? { ...l, text: editText, category: newCategory } : l));
     setEditingId(null);
-    const { error } = await supabase.from("logs").update({ text: editText, category: newCategory }).eq("id", id);
+    const { error } = await supabase
+      .from("logs")
+      .update({ text: editText, category: newCategory })
+      .eq("id", id);
     if (error) console.error("Update error:", error.message);
   };
 
@@ -511,7 +605,7 @@ export default function Home() {
     if (error) {
       console.error("Delete error:", error.message);
       const { data } = await supabase
-        .from("logs").select("id, created_at, text, category")
+        .from("logs").select("*")
         .eq("user_id", user!.id)
         .order("created_at", { ascending: false });
       if (data) setLogs((data as DbRow[]).map(rowToEntry));
@@ -529,6 +623,17 @@ export default function Home() {
     (acc, cat) => { acc[cat] = bySearch.filter((l) => l.category === cat).length; return acc; },
     { All: bySearch.length } as Record<Category | "All", number>
   );
+
+  // ── Date groups ──────────────────────────────────────────────────────────
+  const dateGroups = groupByDate(filtered);
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // RENDER — auth loading (prevent flash)
+  // ─────────────────────────────────────────────────────────────────────────
+
+  if (!authReady) {
+    return <AuthLoadingScreen />;
+  }
 
   // ─────────────────────────────────────────────────────────────────────────
   // RENDER — auth gate
@@ -596,6 +701,12 @@ export default function Home() {
             What do you want to remember?
           </p>
 
+          {/* ── Reminder notification banner ─────────────────────────────── */}
+          <NotificationBanner
+            reminders={dueReminders}
+            onDismiss={dismissReminders}
+          />
+
           {/* ── Search ───────────────────────────────────────────────────── */}
           <div className="group mb-3 flex items-center gap-3 rounded-xl border border-white/[0.12] bg-white/[0.05] px-4 py-3.5 transition-all duration-200 focus-within:border-white/25 focus-within:bg-white/[0.07]">
             <svg className="w-4 h-4 text-zinc-500 group-focus-within:text-zinc-300 transition-colors shrink-0" fill="none" viewBox="0 0 16 16">
@@ -621,13 +732,36 @@ export default function Home() {
             </div>
           )}
 
+          {/* ── Quick Actions ─────────────────────────────────────────────── */}
+          <div className="mb-3">
+            <QuickActions
+              onSelect={handleQuickAction}
+              activeCategory={forcedCategory}
+            />
+          </div>
+
           {/* ── Log input ────────────────────────────────────────────────── */}
-          <div className="rounded-2xl border border-white/[0.1] bg-[#1a1a1a]">
+          <div className={`rounded-2xl border bg-[#1a1a1a] transition-colors duration-150 ${
+            forcedCategory
+              ? "border-white/20"
+              : "border-white/[0.1]"
+          }`}>
+
+            {/* Forced category indicator */}
+            {forcedCategory && (
+              <div className="flex items-center gap-2 px-5 pt-3.5">
+                <span className={`rounded-md px-2.5 py-[3px] text-[11px] font-medium border ${CAT_BADGE[forcedCategory]}`}>
+                  {forcedCategory}
+                </span>
+                <span className="text-[11px] text-zinc-600">locked · tap category again to release</span>
+              </div>
+            )}
+
             <textarea
+              ref={textareaRef}
               rows={2}
               placeholder={placeholder}
               value={input}
-
               disabled={saving}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={(e) => {
@@ -641,7 +775,11 @@ export default function Home() {
                 <button
                   type="button"
                   onClick={() => setShowReminder(!showReminder)}
-                  className="rounded-full border border-white/10 px-3 py-1 text-xs text-zinc-400"
+                  className={`rounded-full border px-3 py-1 text-xs transition-colors ${
+                    showReminder
+                      ? "border-amber-500/30 bg-amber-500/10 text-amber-300"
+                      : "border-white/10 text-zinc-400 hover:text-zinc-300"
+                  }`}
                 >
                   🔔 Reminder
                 </button>
@@ -708,10 +846,10 @@ export default function Home() {
             </div>
           )}
 
-          {/* ── Timeline ─────────────────────────────────────────────────── */}
+          {/* ── Timeline — date-grouped ───────────────────────────────────── */}
           {!loading && logs.length > 0 && (
             <div className="mt-5 pb-28">
-              <p className="mb-3 text-[11px] uppercase tracking-widest text-zinc-600">
+              <p className="mb-4 text-[11px] uppercase tracking-widest text-zinc-600">
                 {filtered.length === 0
                   ? "No results"
                   : `${filtered.length} ${filtered.length === 1 ? "memory" : "memories"}`}
@@ -723,82 +861,94 @@ export default function Home() {
                 <p className="pt-8 text-center text-[14px] text-zinc-600">Nothing here yet.</p>
               )}
 
-              <div className="space-y-3">
-                {filtered.map((log) => (
-                  <div
-                    key={log.id}
-                    className="rounded-2xl border border-white/[0.08] bg-[#1a1a1a] p-4"
-                  >
-                    {editingId === log.id ? (
-                      <div>
-                        <textarea
-                          rows={2}
-                          value={editText}
-                          onChange={(e) => setEditText(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); saveEdit(log.id); }
-                            if (e.key === "Escape") setEditingId(null);
-                          }}
-                          autoFocus
-                          className="w-full resize-none bg-transparent text-[15px] leading-relaxed text-zinc-100 outline-none border-b border-white/10 pb-2"
-                        />
-                        <div className="mt-3 flex items-center gap-3">
-                          <button
-                            onClick={() => saveEdit(log.id)}
-                            className="h-8 rounded-lg bg-white px-4 text-[12px] font-semibold text-black transition hover:bg-zinc-100 active:scale-95"
-                          >
-                            Save
-                          </button>
-                          <button onClick={() => setEditingId(null)} className="text-[12px] text-zinc-500 hover:text-zinc-300 transition-colors">
-                            Cancel
-                          </button>
-                        </div>
-                      </div>
-                    ) : (
-                      <>
-                        <div className="flex items-start justify-between gap-3">
-                          <div className="flex items-start gap-2.5 min-w-0">
-                            <span className={`mt-[6px] h-2 w-2 shrink-0 rounded-full ${CAT_DOT[log.category]}`} />
-                            <p className="text-[15px] leading-relaxed text-zinc-100 break-words">{log.text}</p>
-                          </div>
-                          <div className="flex items-center gap-3 shrink-0 pt-0.5">
-                            <button onClick={() => startEdit(log)} className="text-[12px] text-zinc-600 hover:text-zinc-300 transition-colors">Edit</button>
-                            <button
-                              onClick={() => deleteLog(log.id)}
-                              disabled={deletingIds.has(log.id)}
-                              className="text-[12px] text-zinc-700 hover:text-rose-400 transition-colors disabled:opacity-30"
-                            >
-                              {deletingIds.has(log.id) ? "…" : "Delete"}
-                            </button>
-                          </div>
-                        </div>
-                        <div className="mt-3 flex items-center gap-2 pl-[18px] flex-wrap">
-
-                          <span className={`rounded-md px-2.5 py-[3px] text-[11px] font-medium border ${CAT_BADGE[log.category]}`}>
-                            {log.category}
-                          </span>
-
-                          <span className="text-[11px] text-zinc-600">
-                            {log.time}
-                          </span>
-
-                          {log.reminderAt && (
-                            <span className="rounded-md border border-amber-500/20 bg-amber-500/10 px-2.5 py-[3px] text-[11px] text-amber-300">
-                              🔔 {new Date(log.reminderAt).toLocaleString([], {
-                                month: "short",
-                                day: "numeric",
-                                hour: "2-digit",
-                                minute: "2-digit",
-                              })}
-                            </span>
-                          )}
-
-                        </div>
-                      </>
-                    )}
+              {dateGroups.map((group) => (
+                <div key={group.label} className="mb-6">
+                  {/* Date section header */}
+                  <div className="mb-3 flex items-center gap-3">
+                    <span className="text-[11px] font-semibold uppercase tracking-widest text-zinc-600">
+                      {group.label}
+                    </span>
+                    <div className="flex-1 h-px bg-white/[0.05]" />
                   </div>
-                ))}
-              </div>
+
+                  <div className="space-y-3">
+                    {group.entries.map((log) => (
+                      <div
+                        key={log.id}
+                        className="rounded-2xl border border-white/[0.08] bg-[#1a1a1a] p-4"
+                      >
+                        {editingId === log.id ? (
+                          <div>
+                            <textarea
+                              rows={2}
+                              value={editText}
+                              onChange={(e) => setEditText(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); saveEdit(log.id); }
+                                if (e.key === "Escape") setEditingId(null);
+                              }}
+                              autoFocus
+                              className="w-full resize-none bg-transparent text-[15px] leading-relaxed text-zinc-100 outline-none border-b border-white/10 pb-2"
+                            />
+                            <div className="mt-3 flex items-center gap-3">
+                              <button
+                                onClick={() => saveEdit(log.id)}
+                                className="h-8 rounded-lg bg-white px-4 text-[12px] font-semibold text-black transition hover:bg-zinc-100 active:scale-95"
+                              >
+                                Save
+                              </button>
+                              <button onClick={() => setEditingId(null)} className="text-[12px] text-zinc-500 hover:text-zinc-300 transition-colors">
+                                Cancel
+                              </button>
+                            </div>
+                          </div>
+                        ) : (
+                          <>
+                            <div className="flex items-start justify-between gap-3">
+                              <div className="flex items-start gap-2.5 min-w-0">
+                                <span className={`mt-[6px] h-2 w-2 shrink-0 rounded-full ${CAT_DOT[log.category]}`} />
+                                <p className="text-[15px] leading-relaxed text-zinc-100 break-words">{log.text}</p>
+                              </div>
+                              <div className="flex items-center gap-3 shrink-0 pt-0.5">
+                                <button onClick={() => startEdit(log)} className="text-[12px] text-zinc-600 hover:text-zinc-300 transition-colors">Edit</button>
+                                <button
+                                  onClick={() => deleteLog(log.id)}
+                                  disabled={deletingIds.has(log.id)}
+                                  className="text-[12px] text-zinc-700 hover:text-rose-400 transition-colors disabled:opacity-30"
+                                >
+                                  {deletingIds.has(log.id) ? "…" : "Delete"}
+                                </button>
+                              </div>
+                            </div>
+                            <div className="mt-3 flex items-center gap-2 pl-[18px] flex-wrap">
+
+                              <span className={`rounded-md px-2.5 py-[3px] text-[11px] font-medium border ${CAT_BADGE[log.category]}`}>
+                                {log.category}
+                              </span>
+
+                              <span className="text-[11px] text-zinc-600">
+                                {log.time}
+                              </span>
+
+                              {log.reminderAt && (
+                                <span className="rounded-md border border-amber-500/20 bg-amber-500/10 px-2.5 py-[3px] text-[11px] text-amber-300">
+                                  🔔 {new Date(log.reminderAt).toLocaleString([], {
+                                    month: "short",
+                                    day: "numeric",
+                                    hour: "2-digit",
+                                    minute: "2-digit",
+                                  })}
+                                </span>
+                              )}
+
+                            </div>
+                          </>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
             </div>
           )}
 
