@@ -354,6 +354,83 @@ function AuthScreen({
   authError: string;
   onSubmit: () => void;
 }) {
+  const [forgotMode, setForgotMode] = useState(false);
+  const [forgotEmail, setForgotEmail] = useState(email);
+  const [forgotSent, setForgotSent] = useState(false);
+  const [forgotLoading, setForgotLoading] = useState(false);
+  const [forgotError, setForgotError] = useState("");
+
+  async function handleForgot() {
+    if (!forgotEmail.trim() || forgotLoading) return;
+    setForgotLoading(true);
+    setForgotError("");
+    const { error } = await supabase.auth.resetPasswordForEmail(forgotEmail.trim(), {
+      redirectTo: `${window.location.origin}/reset-password`,
+    });
+    setForgotLoading(false);
+    if (error) setForgotError(error.message);
+    else setForgotSent(true);
+  }
+
+  // ── Forgot password view ──────────────────────────────────────────────────
+  if (forgotMode) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#111111] px-5">
+        <div className="w-full max-w-sm">
+          <div className="mb-8 flex flex-col items-center text-center">
+            <div className="mb-4 flex items-center gap-2.5">
+              <div className="h-[14px] w-[14px] rounded-full border-[1.5px] border-white/35 flex items-center justify-center">
+                <div className="h-[5px] w-[5px] rounded-full bg-white/75" />
+              </div>
+              <span className="text-[18px] tracking-[0.12em] font-semibold text-white">
+                Life<span className="text-zinc-500 font-light">OS</span>
+              </span>
+            </div>
+            <p className="text-[14px] text-zinc-500">Reset your password.</p>
+          </div>
+          <div className="rounded-2xl border border-white/[0.08] bg-[#1a1a1a] p-6 space-y-3">
+            {forgotError && (
+              <div className="rounded-xl border border-rose-500/20 bg-rose-500/[0.06] px-4 py-2.5">
+                <p className="text-[12px] text-rose-400">{forgotError}</p>
+              </div>
+            )}
+            {forgotSent ? (
+              <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/[0.06] px-4 py-3">
+                <p className="text-[13px] text-emerald-300 font-medium">Reset link sent!</p>
+                <p className="mt-1 text-[12px] text-emerald-400/70">Check your inbox and follow the link to reset your password.</p>
+              </div>
+            ) : (
+              <>
+                <input
+                  type="email"
+                  placeholder="Your email address"
+                  value={forgotEmail}
+                  onChange={(e) => setForgotEmail(e.target.value)}
+                  onKeyDown={(e) => e.key === "Enter" && handleForgot()}
+                  className="w-full rounded-xl border border-white/[0.1] bg-white/[0.04] px-4 py-3.5 text-[14px] text-zinc-100 outline-none placeholder:text-zinc-600 transition-all focus:border-white/20 focus:bg-white/[0.06]"
+                />
+                <button
+                  onClick={handleForgot}
+                  disabled={forgotLoading || !forgotEmail.trim()}
+                  className="w-full h-12 rounded-xl bg-white text-[14px] font-semibold text-black transition-all hover:bg-zinc-100 active:scale-[0.98] disabled:opacity-30 disabled:cursor-not-allowed"
+                >
+                  {forgotLoading ? "…" : "Send Reset Link"}
+                </button>
+              </>
+            )}
+          </div>
+          <button
+            onClick={() => { setForgotMode(false); setForgotSent(false); setForgotError(""); }}
+            className="mt-4 w-full text-center text-[13px] text-zinc-600 hover:text-zinc-400 transition-colors"
+          >
+            ← Back to login
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // ── Main auth view ────────────────────────────────────────────────────────
   return (
     <div className="flex min-h-screen items-center justify-center bg-[#111111] px-5">
       <div className="w-full max-w-sm">
@@ -371,6 +448,23 @@ function AuthScreen({
           <p className="text-[14px] text-zinc-500">
             {authMode === "signup" ? "Create your second brain." : "Welcome back."}
           </p>
+        </div>
+
+        {/* Tabs */}
+        <div className="flex gap-1 mb-4 rounded-xl border border-white/[0.07] bg-white/[0.03] p-1">
+          {(["login", "signup"] as const).map((mode) => (
+            <button
+              key={mode}
+              onClick={() => setAuthMode(mode)}
+              className={`flex-1 rounded-lg py-2 text-[13px] font-medium transition-all ${
+                authMode === mode
+                  ? "bg-white/[0.10] text-zinc-100"
+                  : "text-zinc-600 hover:text-zinc-400"
+              }`}
+            >
+              {mode === "login" ? "Log In" : "Sign Up"}
+            </button>
+          ))}
         </div>
 
         {/* Card */}
@@ -401,6 +495,19 @@ function AuthScreen({
             className="w-full rounded-xl border border-white/[0.1] bg-white/[0.04] px-4 py-3.5 text-[14px] text-zinc-100 outline-none placeholder:text-zinc-600 transition-all focus:border-white/20 focus:bg-white/[0.06]"
           />
 
+          {/* Forgot password — login mode only */}
+          {authMode === "login" && (
+            <div className="text-right">
+              <button
+                type="button"
+                onClick={() => { setForgotEmail(email); setForgotMode(true); }}
+                className="text-[12px] text-zinc-600 hover:text-zinc-400 transition-colors"
+              >
+                Forgot password?
+              </button>
+            </div>
+          )}
+
           <button
             onClick={onSubmit}
             disabled={authLoading || !email || !password}
@@ -409,14 +516,6 @@ function AuthScreen({
             {authLoading ? "…" : authMode === "signup" ? "Create Account" : "Log In"}
           </button>
         </div>
-
-        {/* Toggle */}
-        <button
-          onClick={() => setAuthMode(authMode === "signup" ? "login" : "signup")}
-          className="mt-4 w-full text-center text-[13px] text-zinc-600 hover:text-zinc-400 transition-colors"
-        >
-          {authMode === "signup" ? "Already have an account? Log in" : "Don't have an account? Sign up"}
-        </button>
 
       </div>
     </div>
@@ -431,7 +530,7 @@ export default function Home() {
   // ── Auth state ────────────────────────────────────────────────────────────
   const [user, setUser]           = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false); // prevents flash-to-auth
-  const [authMode, setAuthMode]   = useState<"login" | "signup">("signup");
+  const [authMode, setAuthMode]   = useState<"login" | "signup">("login");
   const [email, setEmail]         = useState("");
   const [password, setPassword]   = useState("");
   const [authLoading, setAuthLoading] = useState(false);
@@ -448,10 +547,15 @@ export default function Home() {
   const [logs, setLogs]                   = useState<LogEntry[]>([]);
   const [editingId, setEditingId]         = useState<string | null>(null);
   const [editText, setEditText]           = useState("");
+  const [editCategory, setEditCategory]   = useState<Category>("Life");
+  const [editShowReminder, setEditShowReminder] = useState(false);
+  const [editReminderDate, setEditReminderDate] = useState("");
+  const [editReminderTime, setEditReminderTime] = useState("");
   const [loading, setLoading]             = useState(false);
   const [saving, setSaving]               = useState(false);
   const [deletingIds, setDeletingIds]     = useState<Set<string>>(new Set());
   const [toastVisible, setToastVisible]   = useState(false);
+  const [showProfileMenu, setShowProfileMenu] = useState(false);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -558,7 +662,7 @@ export default function Home() {
         user_id: user.id,
         reminder_at:
           showReminder && reminderDate && reminderTime
-            ? `${reminderDate}T${reminderTime}:00`
+            ? new Date(`${reminderDate}T${reminderTime}:00`).toISOString()
             : null,
         reminder_sent: false,
         category_override: forcedCategory !== null,
@@ -583,15 +687,42 @@ export default function Home() {
   };
 
   // ── Edit ──────────────────────────────────────────────────────────────────
-  const startEdit = (log: LogEntry) => { setEditingId(log.id); setEditText(log.text); };
+  const startEdit = (log: LogEntry) => {
+    setEditingId(log.id);
+    setEditText(log.text);
+    setEditCategory(log.category);
+    if (log.reminderAt) {
+      setEditShowReminder(true);
+      const d = new Date(log.reminderAt);
+      setEditReminderDate(d.toLocaleDateString("en-CA"));
+      const hh = d.getHours().toString().padStart(2, "0");
+      const mm = d.getMinutes().toString().padStart(2, "0");
+      setEditReminderTime(`${hh}:${mm}`);
+    } else {
+      setEditShowReminder(false);
+      setEditReminderDate("");
+      setEditReminderTime("");
+    }
+  };
 
   const saveEdit = async (id: string) => {
-    const newCategory = detectCategory(editText);
-    setLogs(logs.map((l) => l.id === id ? { ...l, text: editText, category: newCategory } : l));
+    const newReminderAt = editShowReminder && editReminderDate && editReminderTime
+      ? new Date(`${editReminderDate}T${editReminderTime}:00`).toISOString()
+      : null;
+    setLogs(logs.map((l) =>
+      l.id === id
+        ? { ...l, text: editText, category: editCategory, reminderAt: newReminderAt }
+        : l
+    ));
     setEditingId(null);
     const { error } = await supabase
       .from("logs")
-      .update({ text: editText, category: newCategory })
+      .update({
+        text: editText,
+        category: editCategory,
+        reminder_at: newReminderAt,
+        category_override: true,
+      })
       .eq("id", id);
     if (error) console.error("Update error:", error.message);
   };
@@ -684,12 +815,65 @@ export default function Home() {
               <p className="hidden sm:block text-[11px] text-zinc-600 tracking-wide italic">
                 Remember less.
               </p>
-              <button
-                onClick={() => supabase.auth.signOut()}
-                className="text-[11px] text-zinc-600 hover:text-zinc-300 transition-colors tracking-wide"
-              >
-                Sign out
-              </button>
+              {/* Profile menu */}
+              <div className="relative">
+                <button
+                  onClick={() => setShowProfileMenu((v) => !v)}
+                  className="flex h-7 w-7 items-center justify-center rounded-full bg-white/[0.07] border border-white/10 text-[11px] font-semibold text-zinc-300 hover:bg-white/[0.12] transition-colors"
+                  aria-label="Profile menu"
+                >
+                  {user.email?.[0].toUpperCase() ?? "U"}
+                </button>
+                {showProfileMenu && (
+                  <>
+                    {/* backdrop */}
+                    <div className="fixed inset-0 z-40" onClick={() => setShowProfileMenu(false)} />
+                    <div className="absolute right-0 top-9 z-50 w-52 rounded-2xl border border-white/[0.1] bg-[#1c1c1c] shadow-2xl overflow-hidden">
+                      {/* Account */}
+                      <div className="px-4 py-3 border-b border-white/[0.07]">
+                        <p className="text-[11px] text-zinc-500 truncate">{user.email}</p>
+                      </div>
+                      <div className="p-1.5 space-y-0.5">
+                        <a
+                          href="/about"
+                          className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-[13px] text-zinc-300 hover:bg-white/[0.06] transition-colors"
+                          onClick={() => setShowProfileMenu(false)}
+                        >
+                          <span className="text-base">◉</span> About LifeOS
+                        </a>
+                        <a
+                          href="/feedback"
+                          className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-[13px] text-zinc-300 hover:bg-white/[0.06] transition-colors"
+                          onClick={() => setShowProfileMenu(false)}
+                        >
+                          <span className="text-base">💬</span> Send Feedback
+                        </a>
+                        <button
+                          onClick={() => {
+                            setShowProfileMenu(false);
+                            const url = window.location.origin;
+                            if (navigator.share) {
+                              navigator.share({ title: "LifeOS", text: "Your second brain. Fast capture for life, money, tasks and reminders.", url });
+                            } else {
+                              navigator.clipboard.writeText(url);
+                            }
+                          }}
+                          className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-[13px] text-zinc-300 hover:bg-white/[0.06] transition-colors"
+                        >
+                          <span className="text-base">🔗</span> Share LifeOS
+                        </button>
+                        <div className="my-1 h-px bg-white/[0.07]" />
+                        <button
+                          onClick={() => { setShowProfileMenu(false); supabase.auth.signOut(); }}
+                          className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-[13px] text-rose-400 hover:bg-rose-500/[0.08] transition-colors"
+                        >
+                          <span className="text-base">↩</span> Sign Out
+                        </button>
+                      </div>
+                    </div>
+                  </>
+                )}
+              </div>
             </div>
           </div>
         </header>
@@ -890,6 +1074,52 @@ export default function Home() {
                               autoFocus
                               className="w-full resize-none bg-transparent text-[15px] leading-relaxed text-zinc-100 outline-none border-b border-white/10 pb-2"
                             />
+                            {/* Category picker in edit mode */}
+                            <div className="mt-3 flex flex-wrap gap-1.5">
+                              {ALL_CATEGORIES.map((cat) => (
+                                <button
+                                  key={cat}
+                                  onClick={() => setEditCategory(cat)}
+                                  className={`rounded-md px-2.5 py-[3px] text-[11px] font-medium border transition-all ${
+                                    editCategory === cat
+                                      ? CAT_BADGE[cat]
+                                      : "border-white/10 text-zinc-600 hover:text-zinc-400"
+                                  }`}
+                                >
+                                  {cat}
+                                </button>
+                              ))}
+                            </div>
+                            {/* Reminder toggle in edit mode */}
+                            <div className="mt-3 flex flex-wrap items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => setEditShowReminder(!editShowReminder)}
+                                className={`rounded-full border px-3 py-1 text-xs transition-colors ${
+                                  editShowReminder
+                                    ? "border-amber-500/30 bg-amber-500/10 text-amber-300"
+                                    : "border-white/10 text-zinc-500 hover:text-zinc-300"
+                                }`}
+                              >
+                                🔔 Reminder
+                              </button>
+                              {editShowReminder && (
+                                <>
+                                  <input
+                                    type="date"
+                                    value={editReminderDate}
+                                    onChange={(e) => setEditReminderDate(e.target.value)}
+                                    className="rounded-lg border border-white/10 bg-[#1f1f1f] px-3 py-1.5 text-xs text-white"
+                                  />
+                                  <input
+                                    type="time"
+                                    value={editReminderTime}
+                                    onChange={(e) => setEditReminderTime(e.target.value)}
+                                    className="rounded-lg border border-white/10 bg-[#1f1f1f] px-3 py-1.5 text-xs text-white"
+                                  />
+                                </>
+                              )}
+                            </div>
                             <div className="mt-3 flex items-center gap-3">
                               <button
                                 onClick={() => saveEdit(log.id)}
@@ -911,6 +1141,19 @@ export default function Home() {
                               </div>
                               <div className="flex items-center gap-3 shrink-0 pt-0.5">
                                 <button onClick={() => startEdit(log)} className="text-[12px] text-zinc-600 hover:text-zinc-300 transition-colors">Edit</button>
+                                <button
+                                  onClick={() => {
+                                    const text = `${log.text}\n\n— logged via LifeOS`;
+                                    if (navigator.share) {
+                                      navigator.share({ text });
+                                    } else {
+                                      navigator.clipboard.writeText(text);
+                                    }
+                                  }}
+                                  className="text-[12px] text-zinc-700 hover:text-zinc-300 transition-colors"
+                                >
+                                  Share
+                                </button>
                                 <button
                                   onClick={() => deleteLog(log.id)}
                                   disabled={deletingIds.has(log.id)}

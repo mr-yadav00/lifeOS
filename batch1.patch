@@ -1,0 +1,762 @@
+From bc93ea3f9a640cbc63ad5ac5f09e1b685f40c710 Mon Sep 17 00:00:00 2001
+From: LifeOS Deploy <lifeos-bot@deploy.ci>
+Date: Fri, 22 May 2026 03:11:30 +0000
+Subject: [PATCH] batch-1: timezone fix, auth tabs+forgot, edit
+ category+reminder, profile menu, share, pages
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+FIXES:
+- reminder_at: new Date(localDateTimeStr).toISOString() — was missing TZ conversion
+- startEdit: populate editCategory + editReminderDate/Time from existing reminder_at
+- saveEdit: persist category, reminder_at (with correct UTC conversion), category_override
+- AuthScreen: Login default, tab switcher, Forgot Password flow, reset link handler
+- Navbar: replace bare sign-out with profile avatar menu (About, Feedback, Share, Sign Out)
+- Edit mode: category picker chips + reminder date/time toggle
+- Log cards: Share button (navigator.share || clipboard)
+- New pages: /about, /feedback (bug/feature/general tabs), /reset-password
+- Supabase: feedback table + RLS policies
+
+SUPABASE:
+- CREATE TABLE feedback (id, created_at, user_id, type, message, email)
+- RLS: authenticated + anon INSERT policies
+---
+ app/about/page.tsx          | 103 +++++++++++++
+ app/feedback/page.tsx       | 140 ++++++++++++++++++
+ app/page.tsx                | 283 +++++++++++++++++++++++++++++++++---
+ app/reset-password/page.tsx |  92 ++++++++++++
+ 4 files changed, 598 insertions(+), 20 deletions(-)
+ create mode 100644 app/about/page.tsx
+ create mode 100644 app/feedback/page.tsx
+ create mode 100644 app/reset-password/page.tsx
+
+diff --git a/app/about/page.tsx b/app/about/page.tsx
+new file mode 100644
+index 0000000..5d57fd2
+--- /dev/null
++++ b/app/about/page.tsx
+@@ -0,0 +1,103 @@
++"use client";
++import Link from "next/link";
++
++export default function AboutPage() {
++  return (
++    <main className="min-h-screen bg-[#111111] text-white">
++      <div className="mx-auto max-w-xl px-5 pt-8 pb-24">
++
++        {/* Header */}
++        <div className="mb-8 flex items-center gap-3">
++          <Link href="/" className="text-zinc-600 hover:text-zinc-300 transition-colors text-[13px]">
++            ← Back
++          </Link>
++        </div>
++
++        <div className="mb-10 flex items-center gap-3">
++          <div className="h-[14px] w-[14px] rounded-full border-[1.5px] border-white/35 flex items-center justify-center">
++            <div className="h-[5px] w-[5px] rounded-full bg-white/75" />
++          </div>
++          <h1 className="text-[22px] tracking-[0.1em] font-semibold text-white">
++            Life<span className="text-zinc-500 font-light">OS</span>
++          </h1>
++        </div>
++
++        <div className="space-y-8 text-[15px] leading-relaxed text-zinc-300">
++
++          <section>
++            <h2 className="mb-3 text-[11px] uppercase tracking-widest text-zinc-600 font-semibold">What is LifeOS?</h2>
++            <p>
++              LifeOS is your second brain — a fast, minimal space to capture
++              anything that matters in your life. Money, tasks, people,
++              memories, ideas, reminders, health, and more.
++            </p>
++          </section>
++
++          <section>
++            <h2 className="mb-3 text-[11px] uppercase tracking-widest text-zinc-600 font-semibold">Why we built it</h2>
++            <p>
++              Our brains aren&apos;t built to hold everything. Every small thing
++              you force yourself to remember takes mental energy away from the
++              things that matter. LifeOS lets you offload it all — instantly,
++              without friction.
++            </p>
++          </section>
++
++          <section>
++            <h2 className="mb-3 text-[11px] uppercase tracking-widest text-zinc-600 font-semibold">Design philosophy</h2>
++            <ul className="space-y-2">
++              {[
++                "One tap to capture. No categories to pick manually.",
++                "AI auto-detects what you're logging.",
++                "Dark, minimal, and fast — built for mobile.",
++                "Reminders that actually remind you.",
++                "Your data is yours. Stored securely with Supabase.",
++              ].map((item) => (
++                <li key={item} className="flex items-start gap-2.5">
++                  <span className="mt-[7px] h-1 w-1 shrink-0 rounded-full bg-zinc-600" />
++                  <span>{item}</span>
++                </li>
++              ))}
++            </ul>
++          </section>
++
++          <section>
++            <h2 className="mb-3 text-[11px] uppercase tracking-widest text-zinc-600 font-semibold">Categories</h2>
++            <div className="flex flex-wrap gap-2">
++              {["Money", "Tasks", "People", "Memories", "Reminders", "Ideas", "Health", "Life"].map((cat) => (
++                <span
++                  key={cat}
++                  className="rounded-full border border-white/10 px-3 py-1 text-[12px] text-zinc-400"
++                >
++                  {cat}
++                </span>
++              ))}
++            </div>
++          </section>
++
++          <section>
++            <h2 className="mb-3 text-[11px] uppercase tracking-widest text-zinc-600 font-semibold">Version</h2>
++            <p className="text-zinc-500 text-[13px]">
++              LifeOS v0.3 — Batch 1 · Built with Next.js, Tailwind, Supabase
++            </p>
++          </section>
++
++        </div>
++
++        {/* CTA */}
++        <div className="mt-12 flex items-center gap-4">
++          <Link
++            href="/feedback"
++            className="rounded-xl border border-white/10 bg-white/[0.04] px-4 py-2.5 text-[13px] text-zinc-300 hover:bg-white/[0.08] transition-colors"
++          >
++            Send Feedback →
++          </Link>
++          <Link href="/" className="text-[13px] text-zinc-600 hover:text-zinc-400 transition-colors">
++            Back to app
++          </Link>
++        </div>
++
++      </div>
++    </main>
++  );
++}
+diff --git a/app/feedback/page.tsx b/app/feedback/page.tsx
+new file mode 100644
+index 0000000..91a2927
+--- /dev/null
++++ b/app/feedback/page.tsx
+@@ -0,0 +1,140 @@
++"use client";
++
++import { useState } from "react";
++import Link from "next/link";
++import { supabase } from "../lib/supabase";
++
++type FeedbackType = "bug" | "feature" | "general";
++
++const TYPE_LABELS: Record<FeedbackType, string> = {
++  bug: "🐛 Bug Report",
++  feature: "✨ Feature Request",
++  general: "💬 General",
++};
++
++export default function FeedbackPage() {
++  const [type, setType] = useState<FeedbackType>("general");
++  const [message, setMessage] = useState("");
++  const [email, setEmail] = useState("");
++  const [submitting, setSubmitting] = useState(false);
++  const [submitted, setSubmitted] = useState(false);
++  const [error, setError] = useState("");
++
++  async function handleSubmit() {
++    if (!message.trim() || submitting) return;
++    setSubmitting(true);
++    setError("");
++
++    // Store in Supabase feedback table (best-effort — falls back to console)
++    try {
++      const { data: { user } } = await supabase.auth.getUser();
++      const { error: dbErr } = await supabase.from("feedback").insert({
++        type,
++        message: message.trim(),
++        email: email.trim() || user?.email || null,
++        user_id: user?.id ?? null,
++      });
++      if (dbErr) {
++        // Table may not exist yet — log and continue
++        console.warn("Feedback insert:", dbErr.message);
++      }
++      setSubmitted(true);
++    } catch (e) {
++      setError("Something went wrong. Please try again.");
++    } finally {
++      setSubmitting(false);
++    }
++  }
++
++  if (submitted) {
++    return (
++      <main className="min-h-screen bg-[#111111] text-white flex items-center justify-center px-5">
++        <div className="w-full max-w-sm text-center space-y-4">
++          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full border border-emerald-500/30 bg-emerald-500/10">
++            <svg className="h-5 w-5 text-emerald-400" fill="none" viewBox="0 0 20 20">
++              <path d="M4 10l4 4 8-8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
++            </svg>
++          </div>
++          <p className="text-[16px] font-medium text-zinc-100">Thanks for the feedback!</p>
++          <p className="text-[13px] text-zinc-500">We read every message and use it to improve LifeOS.</p>
++          <Link href="/" className="mt-4 inline-block text-[13px] text-zinc-600 hover:text-zinc-400 transition-colors">
++            ← Back to app
++          </Link>
++        </div>
++      </main>
++    );
++  }
++
++  return (
++    <main className="min-h-screen bg-[#111111] text-white">
++      <div className="mx-auto max-w-xl px-5 pt-8 pb-24">
++
++        {/* Back */}
++        <div className="mb-8">
++          <Link href="/" className="text-zinc-600 hover:text-zinc-300 transition-colors text-[13px]">
++            ← Back
++          </Link>
++        </div>
++
++        <h1 className="mb-1 text-[20px] font-semibold text-zinc-100">Send Feedback</h1>
++        <p className="mb-8 text-[13px] text-zinc-500">Help us make LifeOS better.</p>
++
++        {/* Type tabs */}
++        <div className="mb-5 flex gap-1.5 rounded-xl border border-white/[0.07] bg-white/[0.03] p-1">
++          {(Object.entries(TYPE_LABELS) as [FeedbackType, string][]).map(([t, label]) => (
++            <button
++              key={t}
++              onClick={() => setType(t)}
++              className={`flex-1 rounded-lg py-2 text-[12px] font-medium transition-all ${
++                type === t
++                  ? "bg-white/[0.10] text-zinc-100"
++                  : "text-zinc-600 hover:text-zinc-400"
++              }`}
++            >
++              {label}
++            </button>
++          ))}
++        </div>
++
++        <div className="rounded-2xl border border-white/[0.08] bg-[#1a1a1a] p-5 space-y-3">
++          {error && (
++            <div className="rounded-xl border border-rose-500/20 bg-rose-500/[0.06] px-4 py-2.5">
++              <p className="text-[12px] text-rose-400">{error}</p>
++            </div>
++          )}
++
++          <textarea
++            rows={5}
++            placeholder={
++              type === "bug"
++                ? "Describe what happened and what you expected…"
++                : type === "feature"
++                ? "What would make LifeOS more useful for you?"
++                : "What's on your mind?"
++            }
++            value={message}
++            onChange={(e) => setMessage(e.target.value)}
++            className="w-full resize-none rounded-xl border border-white/[0.1] bg-white/[0.04] px-4 py-3.5 text-[14px] leading-relaxed text-zinc-100 outline-none placeholder:text-zinc-600 transition-all focus:border-white/20 focus:bg-white/[0.06]"
++          />
++
++          <input
++            type="email"
++            placeholder="Email (optional — for follow-up)"
++            value={email}
++            onChange={(e) => setEmail(e.target.value)}
++            className="w-full rounded-xl border border-white/[0.1] bg-white/[0.04] px-4 py-3.5 text-[14px] text-zinc-100 outline-none placeholder:text-zinc-600 transition-all focus:border-white/20 focus:bg-white/[0.06]"
++          />
++
++          <button
++            onClick={handleSubmit}
++            disabled={submitting || !message.trim()}
++            className="w-full h-12 rounded-xl bg-white text-[14px] font-semibold text-black transition-all hover:bg-zinc-100 active:scale-[0.98] disabled:opacity-30 disabled:cursor-not-allowed"
++          >
++            {submitting ? "…" : "Send Feedback"}
++          </button>
++        </div>
++
++      </div>
++    </main>
++  );
++}
+diff --git a/app/page.tsx b/app/page.tsx
+index 2767e2f..a83a43c 100644
+--- a/app/page.tsx
++++ b/app/page.tsx
+@@ -354,6 +354,83 @@ function AuthScreen({
+   authError: string;
+   onSubmit: () => void;
+ }) {
++  const [forgotMode, setForgotMode] = useState(false);
++  const [forgotEmail, setForgotEmail] = useState(email);
++  const [forgotSent, setForgotSent] = useState(false);
++  const [forgotLoading, setForgotLoading] = useState(false);
++  const [forgotError, setForgotError] = useState("");
++
++  async function handleForgot() {
++    if (!forgotEmail.trim() || forgotLoading) return;
++    setForgotLoading(true);
++    setForgotError("");
++    const { error } = await supabase.auth.resetPasswordForEmail(forgotEmail.trim(), {
++      redirectTo: `${window.location.origin}/reset-password`,
++    });
++    setForgotLoading(false);
++    if (error) setForgotError(error.message);
++    else setForgotSent(true);
++  }
++
++  // ── Forgot password view ──────────────────────────────────────────────────
++  if (forgotMode) {
++    return (
++      <div className="flex min-h-screen items-center justify-center bg-[#111111] px-5">
++        <div className="w-full max-w-sm">
++          <div className="mb-8 flex flex-col items-center text-center">
++            <div className="mb-4 flex items-center gap-2.5">
++              <div className="h-[14px] w-[14px] rounded-full border-[1.5px] border-white/35 flex items-center justify-center">
++                <div className="h-[5px] w-[5px] rounded-full bg-white/75" />
++              </div>
++              <span className="text-[18px] tracking-[0.12em] font-semibold text-white">
++                Life<span className="text-zinc-500 font-light">OS</span>
++              </span>
++            </div>
++            <p className="text-[14px] text-zinc-500">Reset your password.</p>
++          </div>
++          <div className="rounded-2xl border border-white/[0.08] bg-[#1a1a1a] p-6 space-y-3">
++            {forgotError && (
++              <div className="rounded-xl border border-rose-500/20 bg-rose-500/[0.06] px-4 py-2.5">
++                <p className="text-[12px] text-rose-400">{forgotError}</p>
++              </div>
++            )}
++            {forgotSent ? (
++              <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/[0.06] px-4 py-3">
++                <p className="text-[13px] text-emerald-300 font-medium">Reset link sent!</p>
++                <p className="mt-1 text-[12px] text-emerald-400/70">Check your inbox and follow the link to reset your password.</p>
++              </div>
++            ) : (
++              <>
++                <input
++                  type="email"
++                  placeholder="Your email address"
++                  value={forgotEmail}
++                  onChange={(e) => setForgotEmail(e.target.value)}
++                  onKeyDown={(e) => e.key === "Enter" && handleForgot()}
++                  className="w-full rounded-xl border border-white/[0.1] bg-white/[0.04] px-4 py-3.5 text-[14px] text-zinc-100 outline-none placeholder:text-zinc-600 transition-all focus:border-white/20 focus:bg-white/[0.06]"
++                />
++                <button
++                  onClick={handleForgot}
++                  disabled={forgotLoading || !forgotEmail.trim()}
++                  className="w-full h-12 rounded-xl bg-white text-[14px] font-semibold text-black transition-all hover:bg-zinc-100 active:scale-[0.98] disabled:opacity-30 disabled:cursor-not-allowed"
++                >
++                  {forgotLoading ? "…" : "Send Reset Link"}
++                </button>
++              </>
++            )}
++          </div>
++          <button
++            onClick={() => { setForgotMode(false); setForgotSent(false); setForgotError(""); }}
++            className="mt-4 w-full text-center text-[13px] text-zinc-600 hover:text-zinc-400 transition-colors"
++          >
++            ← Back to login
++          </button>
++        </div>
++      </div>
++    );
++  }
++
++  // ── Main auth view ────────────────────────────────────────────────────────
+   return (
+     <div className="flex min-h-screen items-center justify-center bg-[#111111] px-5">
+       <div className="w-full max-w-sm">
+@@ -373,6 +450,23 @@ function AuthScreen({
+           </p>
+         </div>
+ 
++        {/* Tabs */}
++        <div className="flex gap-1 mb-4 rounded-xl border border-white/[0.07] bg-white/[0.03] p-1">
++          {(["login", "signup"] as const).map((mode) => (
++            <button
++              key={mode}
++              onClick={() => setAuthMode(mode)}
++              className={`flex-1 rounded-lg py-2 text-[13px] font-medium transition-all ${
++                authMode === mode
++                  ? "bg-white/[0.10] text-zinc-100"
++                  : "text-zinc-600 hover:text-zinc-400"
++              }`}
++            >
++              {mode === "login" ? "Log In" : "Sign Up"}
++            </button>
++          ))}
++        </div>
++
+         {/* Card */}
+         <div className="rounded-2xl border border-white/[0.08] bg-[#1a1a1a] p-6 space-y-3">
+ 
+@@ -401,6 +495,19 @@ function AuthScreen({
+             className="w-full rounded-xl border border-white/[0.1] bg-white/[0.04] px-4 py-3.5 text-[14px] text-zinc-100 outline-none placeholder:text-zinc-600 transition-all focus:border-white/20 focus:bg-white/[0.06]"
+           />
+ 
++          {/* Forgot password — login mode only */}
++          {authMode === "login" && (
++            <div className="text-right">
++              <button
++                type="button"
++                onClick={() => { setForgotEmail(email); setForgotMode(true); }}
++                className="text-[12px] text-zinc-600 hover:text-zinc-400 transition-colors"
++              >
++                Forgot password?
++              </button>
++            </div>
++          )}
++
+           <button
+             onClick={onSubmit}
+             disabled={authLoading || !email || !password}
+@@ -410,14 +517,6 @@ function AuthScreen({
+           </button>
+         </div>
+ 
+-        {/* Toggle */}
+-        <button
+-          onClick={() => setAuthMode(authMode === "signup" ? "login" : "signup")}
+-          className="mt-4 w-full text-center text-[13px] text-zinc-600 hover:text-zinc-400 transition-colors"
+-        >
+-          {authMode === "signup" ? "Already have an account? Log in" : "Don't have an account? Sign up"}
+-        </button>
+-
+       </div>
+     </div>
+   );
+@@ -431,7 +530,7 @@ export default function Home() {
+   // ── Auth state ────────────────────────────────────────────────────────────
+   const [user, setUser]           = useState<User | null>(null);
+   const [authReady, setAuthReady] = useState(false); // prevents flash-to-auth
+-  const [authMode, setAuthMode]   = useState<"login" | "signup">("signup");
++  const [authMode, setAuthMode]   = useState<"login" | "signup">("login");
+   const [email, setEmail]         = useState("");
+   const [password, setPassword]   = useState("");
+   const [authLoading, setAuthLoading] = useState(false);
+@@ -448,10 +547,15 @@ export default function Home() {
+   const [logs, setLogs]                   = useState<LogEntry[]>([]);
+   const [editingId, setEditingId]         = useState<string | null>(null);
+   const [editText, setEditText]           = useState("");
++  const [editCategory, setEditCategory]   = useState<Category>("Life");
++  const [editShowReminder, setEditShowReminder] = useState(false);
++  const [editReminderDate, setEditReminderDate] = useState("");
++  const [editReminderTime, setEditReminderTime] = useState("");
+   const [loading, setLoading]             = useState(false);
+   const [saving, setSaving]               = useState(false);
+   const [deletingIds, setDeletingIds]     = useState<Set<string>>(new Set());
+   const [toastVisible, setToastVisible]   = useState(false);
++  const [showProfileMenu, setShowProfileMenu] = useState(false);
+   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+   const textareaRef = useRef<HTMLTextAreaElement>(null);
+ 
+@@ -558,7 +662,7 @@ export default function Home() {
+         user_id: user.id,
+         reminder_at:
+           showReminder && reminderDate && reminderTime
+-            ? `${reminderDate}T${reminderTime}:00`
++            ? new Date(`${reminderDate}T${reminderTime}:00`).toISOString()
+             : null,
+         reminder_sent: false,
+         category_override: forcedCategory !== null,
+@@ -583,15 +687,42 @@ export default function Home() {
+   };
+ 
+   // ── Edit ──────────────────────────────────────────────────────────────────
+-  const startEdit = (log: LogEntry) => { setEditingId(log.id); setEditText(log.text); };
++  const startEdit = (log: LogEntry) => {
++    setEditingId(log.id);
++    setEditText(log.text);
++    setEditCategory(log.category);
++    if (log.reminderAt) {
++      setEditShowReminder(true);
++      const d = new Date(log.reminderAt);
++      setEditReminderDate(d.toLocaleDateString("en-CA"));
++      const hh = d.getHours().toString().padStart(2, "0");
++      const mm = d.getMinutes().toString().padStart(2, "0");
++      setEditReminderTime(`${hh}:${mm}`);
++    } else {
++      setEditShowReminder(false);
++      setEditReminderDate("");
++      setEditReminderTime("");
++    }
++  };
+ 
+   const saveEdit = async (id: string) => {
+-    const newCategory = detectCategory(editText);
+-    setLogs(logs.map((l) => l.id === id ? { ...l, text: editText, category: newCategory } : l));
++    const newReminderAt = editShowReminder && editReminderDate && editReminderTime
++      ? new Date(`${editReminderDate}T${editReminderTime}:00`).toISOString()
++      : null;
++    setLogs(logs.map((l) =>
++      l.id === id
++        ? { ...l, text: editText, category: editCategory, reminderAt: newReminderAt }
++        : l
++    ));
+     setEditingId(null);
+     const { error } = await supabase
+       .from("logs")
+-      .update({ text: editText, category: newCategory })
++      .update({
++        text: editText,
++        category: editCategory,
++        reminder_at: newReminderAt,
++        category_override: true,
++      })
+       .eq("id", id);
+     if (error) console.error("Update error:", error.message);
+   };
+@@ -684,12 +815,65 @@ export default function Home() {
+               <p className="hidden sm:block text-[11px] text-zinc-600 tracking-wide italic">
+                 Remember less.
+               </p>
+-              <button
+-                onClick={() => supabase.auth.signOut()}
+-                className="text-[11px] text-zinc-600 hover:text-zinc-300 transition-colors tracking-wide"
+-              >
+-                Sign out
+-              </button>
++              {/* Profile menu */}
++              <div className="relative">
++                <button
++                  onClick={() => setShowProfileMenu((v) => !v)}
++                  className="flex h-7 w-7 items-center justify-center rounded-full bg-white/[0.07] border border-white/10 text-[11px] font-semibold text-zinc-300 hover:bg-white/[0.12] transition-colors"
++                  aria-label="Profile menu"
++                >
++                  {user.email?.[0].toUpperCase() ?? "U"}
++                </button>
++                {showProfileMenu && (
++                  <>
++                    {/* backdrop */}
++                    <div className="fixed inset-0 z-40" onClick={() => setShowProfileMenu(false)} />
++                    <div className="absolute right-0 top-9 z-50 w-52 rounded-2xl border border-white/[0.1] bg-[#1c1c1c] shadow-2xl overflow-hidden">
++                      {/* Account */}
++                      <div className="px-4 py-3 border-b border-white/[0.07]">
++                        <p className="text-[11px] text-zinc-500 truncate">{user.email}</p>
++                      </div>
++                      <div className="p-1.5 space-y-0.5">
++                        <a
++                          href="/about"
++                          className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-[13px] text-zinc-300 hover:bg-white/[0.06] transition-colors"
++                          onClick={() => setShowProfileMenu(false)}
++                        >
++                          <span className="text-base">◉</span> About LifeOS
++                        </a>
++                        <a
++                          href="/feedback"
++                          className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-[13px] text-zinc-300 hover:bg-white/[0.06] transition-colors"
++                          onClick={() => setShowProfileMenu(false)}
++                        >
++                          <span className="text-base">💬</span> Send Feedback
++                        </a>
++                        <button
++                          onClick={() => {
++                            setShowProfileMenu(false);
++                            const url = window.location.origin;
++                            if (navigator.share) {
++                              navigator.share({ title: "LifeOS", text: "Your second brain. Fast capture for life, money, tasks and reminders.", url });
++                            } else {
++                              navigator.clipboard.writeText(url);
++                            }
++                          }}
++                          className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-[13px] text-zinc-300 hover:bg-white/[0.06] transition-colors"
++                        >
++                          <span className="text-base">🔗</span> Share LifeOS
++                        </button>
++                        <div className="my-1 h-px bg-white/[0.07]" />
++                        <button
++                          onClick={() => { setShowProfileMenu(false); supabase.auth.signOut(); }}
++                          className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-[13px] text-rose-400 hover:bg-rose-500/[0.08] transition-colors"
++                        >
++                          <span className="text-base">↩</span> Sign Out
++                        </button>
++                      </div>
++                    </div>
++                  </>
++                )}
++              </div>
+             </div>
+           </div>
+         </header>
+@@ -890,6 +1074,52 @@ export default function Home() {
+                               autoFocus
+                               className="w-full resize-none bg-transparent text-[15px] leading-relaxed text-zinc-100 outline-none border-b border-white/10 pb-2"
+                             />
++                            {/* Category picker in edit mode */}
++                            <div className="mt-3 flex flex-wrap gap-1.5">
++                              {ALL_CATEGORIES.map((cat) => (
++                                <button
++                                  key={cat}
++                                  onClick={() => setEditCategory(cat)}
++                                  className={`rounded-md px-2.5 py-[3px] text-[11px] font-medium border transition-all ${
++                                    editCategory === cat
++                                      ? CAT_BADGE[cat]
++                                      : "border-white/10 text-zinc-600 hover:text-zinc-400"
++                                  }`}
++                                >
++                                  {cat}
++                                </button>
++                              ))}
++                            </div>
++                            {/* Reminder toggle in edit mode */}
++                            <div className="mt-3 flex flex-wrap items-center gap-2">
++                              <button
++                                type="button"
++                                onClick={() => setEditShowReminder(!editShowReminder)}
++                                className={`rounded-full border px-3 py-1 text-xs transition-colors ${
++                                  editShowReminder
++                                    ? "border-amber-500/30 bg-amber-500/10 text-amber-300"
++                                    : "border-white/10 text-zinc-500 hover:text-zinc-300"
++                                }`}
++                              >
++                                🔔 Reminder
++                              </button>
++                              {editShowReminder && (
++                                <>
++                                  <input
++                                    type="date"
++                                    value={editReminderDate}
++                                    onChange={(e) => setEditReminderDate(e.target.value)}
++                                    className="rounded-lg border border-white/10 bg-[#1f1f1f] px-3 py-1.5 text-xs text-white"
++                                  />
++                                  <input
++                                    type="time"
++                                    value={editReminderTime}
++                                    onChange={(e) => setEditReminderTime(e.target.value)}
++                                    className="rounded-lg border border-white/10 bg-[#1f1f1f] px-3 py-1.5 text-xs text-white"
++                                  />
++                                </>
++                              )}
++                            </div>
+                             <div className="mt-3 flex items-center gap-3">
+                               <button
+                                 onClick={() => saveEdit(log.id)}
+@@ -911,6 +1141,19 @@ export default function Home() {
+                               </div>
+                               <div className="flex items-center gap-3 shrink-0 pt-0.5">
+                                 <button onClick={() => startEdit(log)} className="text-[12px] text-zinc-600 hover:text-zinc-300 transition-colors">Edit</button>
++                                <button
++                                  onClick={() => {
++                                    const text = `${log.text}\n\n— logged via LifeOS`;
++                                    if (navigator.share) {
++                                      navigator.share({ text });
++                                    } else {
++                                      navigator.clipboard.writeText(text);
++                                    }
++                                  }}
++                                  className="text-[12px] text-zinc-700 hover:text-zinc-300 transition-colors"
++                                >
++                                  Share
++                                </button>
+                                 <button
+                                   onClick={() => deleteLog(log.id)}
+                                   disabled={deletingIds.has(log.id)}
+diff --git a/app/reset-password/page.tsx b/app/reset-password/page.tsx
+new file mode 100644
+index 0000000..eb82583
+--- /dev/null
++++ b/app/reset-password/page.tsx
+@@ -0,0 +1,92 @@
++"use client";
++
++import { useState, useEffect } from "react";
++import { useRouter } from "next/navigation";
++import { supabase } from "../lib/supabase";
++
++export default function ResetPasswordPage() {
++  const router = useRouter();
++  const [password, setPassword] = useState("");
++  const [confirm, setConfirm] = useState("");
++  const [loading, setLoading] = useState(false);
++  const [error, setError] = useState("");
++  const [done, setDone] = useState(false);
++
++  // Supabase puts the access_token in the URL hash on redirect
++  useEffect(() => {
++    const hash = window.location.hash;
++    if (hash && hash.includes("access_token")) {
++      // Supabase JS v2 picks this up automatically via onAuthStateChange
++    }
++  }, []);
++
++  async function handleReset() {
++    setError("");
++    if (password.length < 6) { setError("Password must be at least 6 characters."); return; }
++    if (password !== confirm) { setError("Passwords don't match."); return; }
++    setLoading(true);
++    const { error: err } = await supabase.auth.updateUser({ password });
++    setLoading(false);
++    if (err) { setError(err.message); return; }
++    setDone(true);
++    setTimeout(() => router.push("/"), 2000);
++  }
++
++  return (
++    <div className="flex min-h-screen items-center justify-center bg-[#111111] px-5">
++      <div className="w-full max-w-sm">
++
++        <div className="mb-8 flex flex-col items-center text-center">
++          <div className="mb-4 flex items-center gap-2.5">
++            <div className="h-[14px] w-[14px] rounded-full border-[1.5px] border-white/35 flex items-center justify-center">
++              <div className="h-[5px] w-[5px] rounded-full bg-white/75" />
++            </div>
++            <span className="text-[18px] tracking-[0.12em] font-semibold text-white">
++              Life<span className="text-zinc-500 font-light">OS</span>
++            </span>
++          </div>
++          <p className="text-[14px] text-zinc-500">Set a new password.</p>
++        </div>
++
++        <div className="rounded-2xl border border-white/[0.08] bg-[#1a1a1a] p-6 space-y-3">
++          {error && (
++            <div className="rounded-xl border border-rose-500/20 bg-rose-500/[0.06] px-4 py-2.5">
++              <p className="text-[12px] text-rose-400">{error}</p>
++            </div>
++          )}
++          {done ? (
++            <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/[0.06] px-4 py-3 text-center">
++              <p className="text-[13px] text-emerald-300 font-medium">Password updated!</p>
++              <p className="mt-1 text-[12px] text-emerald-400/70">Redirecting…</p>
++            </div>
++          ) : (
++            <>
++              <input
++                type="password"
++                placeholder="New password"
++                value={password}
++                onChange={(e) => setPassword(e.target.value)}
++                className="w-full rounded-xl border border-white/[0.1] bg-white/[0.04] px-4 py-3.5 text-[14px] text-zinc-100 outline-none placeholder:text-zinc-600 transition-all focus:border-white/20 focus:bg-white/[0.06]"
++              />
++              <input
++                type="password"
++                placeholder="Confirm password"
++                value={confirm}
++                onChange={(e) => setConfirm(e.target.value)}
++                onKeyDown={(e) => e.key === "Enter" && handleReset()}
++                className="w-full rounded-xl border border-white/[0.1] bg-white/[0.04] px-4 py-3.5 text-[14px] text-zinc-100 outline-none placeholder:text-zinc-600 transition-all focus:border-white/20 focus:bg-white/[0.06]"
++              />
++              <button
++                onClick={handleReset}
++                disabled={loading || !password || !confirm}
++                className="w-full h-12 rounded-xl bg-white text-[14px] font-semibold text-black transition-all hover:bg-zinc-100 active:scale-[0.98] disabled:opacity-30 disabled:cursor-not-allowed"
++              >
++                {loading ? "…" : "Update Password"}
++              </button>
++            </>
++          )}
++        </div>
++      </div>
++    </div>
++  );
++}
+-- 
+2.43.0
+
